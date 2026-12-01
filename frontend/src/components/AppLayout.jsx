@@ -28,23 +28,24 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useWebSocket } from '../context/WebSocketContext';
 import { ROLE_LABELS } from '../constants/enums';
+import { getVisibleNavItems } from '../constants/navigation';
 import api from '../services/api';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-  { to: '/collect', label: 'Toll Collection', icon: CreditCard, roles: ['ADMIN', 'TOLL_OPERATOR'] },
-  { to: '/vehicles', label: 'Vehicles & FASTag', icon: Car, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-  { to: '/rates', label: 'Toll Rates', icon: IndianRupee, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-  { to: '/lanes', label: 'Toll Lanes', icon: GitFork, roles: ['ADMIN', 'TOLL_OPERATOR'] },
-  { to: '/transactions', label: 'Transactions', icon: History, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-  { to: '/alerts', label: 'Alerts Center', icon: Bell, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'], badge: true },
-  { to: '/reports', label: 'Reports & Export', icon: FileBarChart2, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-  { to: '/simulation', label: 'Live Simulation', icon: PlayCircle, roles: ['ADMIN', 'TOLL_OPERATOR'] },
-  { to: '/anpr-rfid', label: 'ANPR & RFID Demo', icon: Camera, roles: ['ADMIN', 'TOLL_OPERATOR'] },
-  { to: '/users', label: 'User Management', icon: Users, roles: ['ADMIN'] },
-  { to: '/audit-logs', label: 'Audit Logs', icon: ShieldCheck, roles: ['ADMIN', 'ACCOUNTANT'] },
-  { to: '/settings', label: 'System Settings', icon: Settings, roles: ['ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT'] },
-];
+const ICON_MAP = {
+  dashboard: LayoutDashboard,
+  collect: CreditCard,
+  vehicles: Car,
+  rates: IndianRupee,
+  lanes: GitFork,
+  transactions: History,
+  alerts: Bell,
+  reports: FileBarChart2,
+  simulation: PlayCircle,
+  anpr: Camera,
+  users: Users,
+  audit: ShieldCheck,
+  settings: Settings,
+};
 
 export default function AppLayout() {
   const { user, logout } = useAuth();
@@ -70,7 +71,7 @@ export default function AppLayout() {
     fetchUnread();
   }, [location.pathname, lastEvent]);
 
-  const visibleNav = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
+  const visibleNav = getVisibleNavItems(user?.role);
   const currentTitle =
     visibleNav.find((n) => (n.to === '/' ? location.pathname === '/' : location.pathname.startsWith(n.to)))?.label ||
     'Toll Plaza System';
@@ -120,7 +121,7 @@ export default function AppLayout() {
 
         <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
           {visibleNav.map((item) => {
-            const Icon = item.icon;
+            const Icon = ICON_MAP[item.iconKey] || LayoutDashboard;
             return (
               <NavLink
                 key={item.to}
@@ -167,7 +168,7 @@ export default function AppLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
         <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -180,7 +181,7 @@ export default function AppLayout() {
             <div className="min-w-0">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white truncate">{currentTitle}</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block truncate">
-                Toll Plaza Management System • Desktop Edition
+                Toll Plaza Management System • Web Edition
               </p>
             </div>
           </div>

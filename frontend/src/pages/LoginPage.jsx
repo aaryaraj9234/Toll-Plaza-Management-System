@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -43,7 +43,7 @@ export default function LoginPage() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-semibold">
               <ShieldCheck className="h-4 w-4" />
-              Enterprise Desktop Edition
+              Enterprise Web Edition
             </div>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight leading-tight">
               Toll Plaza Management System
@@ -54,37 +54,39 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-slate-700/70">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-              Demo Accounts (Click to Autofill)
-            </p>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('admin', 'Admin@12345')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-blue-300">Administrator:</span>{' '}
-                <span className="text-slate-200">admin / Admin@12345</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('operator1', 'Operator@123')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-emerald-300">Toll Operator:</span>{' '}
-                <span className="text-slate-200">operator1 / Operator@123</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('accountant1', 'Account@123')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-amber-300">Accountant:</span>{' '}
-                <span className="text-slate-200">accountant1 / Account@123</span>
-              </button>
+          {import.meta.env.DEV && (
+            <div className="mt-8 pt-6 border-t border-slate-700/70">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                Demo Accounts (Development Only)
+              </p>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => fillDemo('admin', 'Admin@12345')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-blue-300">Administrator:</span>{' '}
+                  <span className="text-slate-200">admin / Admin@12345</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('operator1', 'Operator@123')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-emerald-300">Toll Operator:</span>{' '}
+                  <span className="text-slate-200">operator1 / Operator@123</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('accountant1', 'Account@123')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-amber-300">Accountant:</span>{' '}
+                  <span className="text-slate-200">accountant1 / Account@123</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Right Form */}
@@ -146,8 +148,17 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-xs text-slate-400 text-center">
-            React • Electron • Node.js • SQLite — Built per SRS & SPMP v1.0
+          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+            <Link
+              to="/register-vehicle"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Vehicle Driver? Self-register your vehicle & FASTag →
+            </Link>
+          </div>
+
+          <p className="mt-4 text-xs text-slate-400 text-center">
+            React • Vite • Node.js • Express • SQLite — Built per SRS & SPMP v1.0
           </p>
         </div>
       </div>

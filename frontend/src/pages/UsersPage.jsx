@@ -10,6 +10,8 @@ import Modal from '../components/Modal';
 export default function UsersPage() {
   const { showToast } = useToast();
   const [users, setUsers] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
@@ -17,6 +19,7 @@ export default function UsersPage() {
     fullName: '',
     email: '',
     phone: '',
+    plazaCode: '',
     role: 'TOLL_OPERATOR',
     status: 'ACTIVE',
     password: '',
@@ -24,12 +27,13 @@ export default function UsersPage() {
 
   const loadUsers = useCallback(async () => {
     try {
-      const res = await api.get('/users');
-      setUsers(res.data.data);
+      const res = await api.get(`/users?page=${page}&limit=20`);
+      setUsers(res.data.data.items || []);
+      setPagination(res.data.data.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch (err) {
       showToast(err.message, 'error');
     }
-  }, [showToast]);
+  }, [page, showToast]);
 
   useEffect(() => {
     loadUsers();
@@ -42,6 +46,7 @@ export default function UsersPage() {
       fullName: '',
       email: '',
       phone: '',
+      plazaCode: '',
       role: 'TOLL_OPERATOR',
       status: 'ACTIVE',
       password: '',
@@ -56,6 +61,7 @@ export default function UsersPage() {
       fullName: u.fullName,
       email: u.email,
       phone: u.phone || '',
+      plazaCode: u.plazaCode || '',
       role: u.role,
       status: u.status === 'LOCKED' ? 'ACTIVE' : u.status,
       password: '',
@@ -107,6 +113,7 @@ export default function UsersPage() {
               <th className="py-3 px-4">Username</th>
               <th className="py-3 px-4">Full Name</th>
               <th className="py-3 px-4">Email</th>
+              <th className="py-3 px-4">Plaza Code</th>
               <th className="py-3 px-4">Role</th>
               <th className="py-3 px-4">Status</th>
               <th className="py-3 px-4">Last Login</th>
@@ -119,6 +126,7 @@ export default function UsersPage() {
                 <td className="py-3 px-4 font-mono font-semibold">{u.username}</td>
                 <td className="py-3 px-4 font-medium">{u.fullName}</td>
                 <td className="py-3 px-4 text-slate-500">{u.email}</td>
+                <td className="py-3 px-4 font-mono text-xs">{u.plazaCode || 'NH19-DK-01'}</td>
                 <td className="py-3 px-4"><StatusBadge value="FASTAG" label={ROLE_LABELS[u.role] || u.role} /></td>
                 <td className="py-3 px-4"><StatusBadge value={u.status} /></td>
                 <td className="py-3 px-4 text-xs text-slate-400">{formatDateTime(u.lastLoginAt)}</td>
@@ -135,6 +143,27 @@ export default function UsersPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>Total users: {pagination.total}</span>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={pagination.page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span>Page {pagination.page} of {pagination.totalPages}</span>
+          <button
+            disabled={pagination.page >= pagination.totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       <Modal open={modalOpen} title={editing ? `Edit User (${editing.username})` : 'Create User Account'} onClose={() => setModalOpen(false)}>
@@ -181,6 +210,26 @@ export default function UsersPage() {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Plaza Code</label>
+              <input
+                value={form.plazaCode}
+                onChange={(e) => setForm({ ...form, plazaCode: e.target.value.toUpperCase() })}
+                placeholder="NH19-DK-01"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm uppercase font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Phone</label>
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
               />
             </div>

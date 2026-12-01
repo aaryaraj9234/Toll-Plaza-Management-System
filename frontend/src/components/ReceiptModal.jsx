@@ -7,12 +7,8 @@ import StatusBadge from './StatusBadge';
 export default function ReceiptModal({ transaction, onClose }) {
   if (!transaction) return null;
 
-  const handlePrint = async () => {
-    if (window.electronAPI?.printReceipt) {
-      await window.electronAPI.printReceipt();
-    } else {
-      window.print();
-    }
+  const handlePrint = () => {
+    window.print();
   };
 
   const plazaName = transaction.plazaInfo?.PLAZA_NAME || 'Dankuni Express Toll Plaza (NH-19)';
@@ -43,10 +39,15 @@ export default function ReceiptModal({ transaction, onClose }) {
               )}
             </div>
             <h2 className="text-base font-bold uppercase tracking-wide">{plazaName}</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{plazaLoc}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {plazaLoc} • Code: {transaction.plaza_code || transaction.plazaInfo?.PLAZA_CODE || 'NH19-DK-01'}
+            </p>
             <div className="mt-2 flex items-center justify-center gap-2">
               <StatusBadge value={transaction.payment_status} />
               {transaction.is_simulated === 1 && <StatusBadge value="INFO" label="SIMULATED" />}
+              {transaction.is_registered_vehicle === false && (
+                <StatusBadge value="WARNING" label="Unregistered Vehicle" />
+              )}
             </div>
           </div>
 
@@ -54,11 +55,25 @@ export default function ReceiptModal({ transaction, onClose }) {
             <Row label="Receipt No" value={transaction.receipt_number} mono />
             <Row label="Transaction ID" value={transaction.transaction_uid} mono />
             <Row label="Date & Time" value={formatDateTime(transaction.created_at)} />
+            <Row label="Plaza Code" value={transaction.plaza_code || transaction.plazaInfo?.PLAZA_CODE || 'NH19-DK-01'} mono />
             <Row label="Toll Lane" value={`${transaction.lane_number || ''} ${transaction.lane_name ? `(${transaction.lane_name})` : ''}`} />
-            <Row label="Vehicle Reg No" value={transaction.registration_number} bold />
+            <Row
+              label="Vehicle Reg No"
+              value={`${transaction.registration_number}${transaction.is_registered_vehicle === false ? ' (Unregistered)' : ''}`}
+              bold
+            />
             <Row label="Vehicle Category" value={VEHICLE_TYPE_LABELS[transaction.vehicle_type] || transaction.vehicle_type} />
             <Row label="Journey Type" value={JOURNEY_TYPE_LABELS[transaction.journey_type] || transaction.journey_type} />
             <Row label="Payment Mode" value={transaction.payment_mode} />
+            {transaction.payment_reference && (
+              <Row label="Payment Ref" value={transaction.payment_reference} mono />
+            )}
+            {transaction.payment_mode === 'CASH' && transaction.cash_collected_paise != null && (
+              <>
+                <Row label="Cash Collected" value={formatINR(transaction.cash_collected_paise)} />
+                <Row label="Change Due" value={formatINR(transaction.change_due_paise || 0)} />
+              </>
+            )}
             <Row label="Operator" value={transaction.operator_name || transaction.operator_username || 'System'} />
           </div>
 

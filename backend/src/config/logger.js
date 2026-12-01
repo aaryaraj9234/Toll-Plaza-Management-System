@@ -2,12 +2,46 @@ const fs = require('fs');
 const path = require('path');
 const config = require('./env');
 
-const logDir = path.resolve(__dirname, '../../logs');
-if (!fs.existsSync(logDir)) {
-  fs.mkdirSync(logDir, { recursive: true });
+const MAX_LOG_BYTES = 2 * 1024 * 1024; // 2 MB simple size-based rotation
+
+let fileLoggingEnabled = false;
+let logFile = null;
+
+function initLogTarget() {
+  const dir = config.logDir;
+  if (!dir) return;
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    logFile = path.join(dir, 'app.log');
+    fileLoggingEnabled = true;
+  } catch (err) {
+    fileLoggingEnabled = false;
+    logFile = null;
+    console.warn(`[WARN] File logging disabled (cannot create log directory ${dir}): ${err.message}`);
+  }
 }
 
-const logFile = path.join(logDir, 'app.log');
+initLogTarget();
+
+function rotateIfNeeded() {
+  if (!fileLoggingEnabled || !logFile) return;
+  try {
+    if (fs.existsSync(logFile)) {
+      const stat = fs.statSync(logFile);
+      if (stat.size >= MAX_LOG_BYTES) {
+        const rotated = `${logFile}.1`;
+        if (fs.existsSync(rotated)) {
+          fs.unlinkSync(rotated);
+        }
+        fs.renameSync(logFile, rotated);
+      }
+    }
+  } catch {
+    // Do not crash on rotation failure
+  }
+}
 
 function writeLog(level, message, meta = null) {
   if (config.nodeEnv === 'test' && level === 'info') {
@@ -23,10 +57,13 @@ function writeLog(level, message, meta = null) {
   } else {
     console.log(line);
   }
+  if (!fileLoggingEnabled || !logFile) return;
   try {
+    rotateIfNeeded();
     fs.appendFileSync(logFile, line + '\n', 'utf8');
   } catch {
-    // Do not crash app if log file write fails
+    // Fall back gracefully to console-only logging if write fails
+    fileLoggingEnabled = false;
   }
 }
 
@@ -34,5 +71,10 @@ module.exports = {
   info: (msg, meta) => writeLog('info', msg, meta),
   warn: (msg, meta) => writeLog('warn', msg, meta),
   error: (msg, meta) => writeLog('error', msg, meta),
-  logFile,
+  get logFile() {
+    return logFile;
+  },
+  get fileLoggingEnabled() {
+    return fileLoggingEnabled;
+  },
 };

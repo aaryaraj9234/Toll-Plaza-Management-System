@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const config = require('../config/env');
 const logger = require('../config/logger');
+const { getTodayIstDate } = require('../utils/dateTime');
 
 function seedDatabase(db) {
   const existingUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
@@ -10,9 +11,15 @@ function seedDatabase(db) {
     const accHash = bcrypt.hashSync('Account@123', config.bcryptRounds);
 
     const insertUser = db.prepare(`
-      INSERT INTO users (username, full_name, email, phone, password_hash, role, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
+      INSERT INTO users (username, full_name, email, phone, password_hash, role, must_change_password, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
     `);
+
+    const mustChangeBootstrap =
+      process.env.FORCE_ADMIN_PASSWORD_CHANGE === 'true' ||
+      (process.env.NODE_ENV !== 'test' && process.env.FORCE_ADMIN_PASSWORD_CHANGE !== 'false')
+        ? 1
+        : 0;
 
     insertUser.run(
       config.bootstrapAdminUsername,
@@ -20,13 +27,14 @@ function seedDatabase(db) {
       config.bootstrapAdminEmail,
       '+91-9830011223',
       adminHash,
-      'ADMIN'
+      'ADMIN',
+      mustChangeBootstrap
     );
 
     if (config.seedDemoData) {
-      insertUser.run('operator1', 'Aarya Raj', 'operator1@tollplaza.local', '+91-9830044556', opHash, 'TOLL_OPERATOR');
-      insertUser.run('operator2', 'Priya Sharma (Lane Operator)', 'operator2@tollplaza.local', '+91-9830077889', opHash, 'TOLL_OPERATOR');
-      insertUser.run('accountant1', 'Suresh Verma (Accountant)', 'accountant@tollplaza.local', '+91-9830099001', accHash, 'ACCOUNTANT');
+      insertUser.run('operator1', 'Aarya Raj', 'operator1@tollplaza.local', '+91-9830044556', opHash, 'TOLL_OPERATOR', 0);
+      insertUser.run('operator2', 'Priya Sharma (Lane Operator)', 'operator2@tollplaza.local', '+91-9830077889', opHash, 'TOLL_OPERATOR', 0);
+      insertUser.run('accountant1', 'Suresh Verma (Accountant)', 'accountant@tollplaza.local', '+91-9830099001', accHash, 'ACCOUNTANT', 0);
     }
     logger.info('Seeded default user accounts');
   }
@@ -69,7 +77,7 @@ function seedDatabase(db) {
   const existingRates = db.prepare('SELECT COUNT(*) AS cnt FROM toll_rates').get().cnt;
   if (existingRates === 0) {
     const admin = db.prepare("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1").get();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIstDate();
     const insertRate = db.prepare(`
       INSERT INTO toll_rates (vehicle_type, journey_type, amount_paise, effective_date, is_active, notes, created_by)
       VALUES (?, ?, ?, ?, 1, ?, ?)
@@ -105,7 +113,7 @@ function seedDatabase(db) {
         registration_number, vehicle_type, owner_name, owner_phone, vehicle_model, state_code,
         fastag_id, fastag_balance_paise, low_balance_threshold_paise, fastag_status, status
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 15000, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
     `);
 
     const demoVehicles = [

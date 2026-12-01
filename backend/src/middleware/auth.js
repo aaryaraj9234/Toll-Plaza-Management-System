@@ -17,7 +17,7 @@ function authenticate(req, _res, next) {
     const payload = jwt.verify(token, config.jwtSecret);
     const db = getDb();
     const user = db
-      .prepare('SELECT id, username, full_name, email, role, status FROM users WHERE id = ?')
+      .prepare('SELECT id, username, full_name, email, role, plaza_code, must_change_password, status FROM users WHERE id = ?')
       .get(payload.userId);
 
     if (!user) {
@@ -25,6 +25,20 @@ function authenticate(req, _res, next) {
     }
     if (user.status !== 'ACTIVE') {
       return next(new AppError(403, `Account is ${user.status.toLowerCase()}`, 'ACCOUNT_INACTIVE'));
+    }
+
+    const allowedBeforePasswordChange = ['/api/auth/me', '/api/auth/change-password', '/api/auth/logout'];
+    if (
+      user.must_change_password === 1 &&
+      !allowedBeforePasswordChange.some((p) => req.originalUrl.startsWith(p))
+    ) {
+      return next(
+        new AppError(
+          403,
+          'You must change your bootstrap password before accessing the system',
+          'PASSWORD_CHANGE_REQUIRED'
+        )
+      );
     }
 
     req.user = user;

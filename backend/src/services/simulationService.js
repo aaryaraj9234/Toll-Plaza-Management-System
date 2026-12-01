@@ -100,9 +100,11 @@ function triggerSingleArrival(actor, customPayload = {}) {
       ? 'FASTAG'
       : chosenVehicle?.fastag_status === 'ACTIVE' && Math.random() < 0.65
         ? 'FASTAG'
-        : Math.random() < 0.6
+        : Math.random() < 0.45
           ? 'CASH'
-          : 'UPI');
+          : Math.random() < 0.65
+            ? 'UPI'
+            : 'CARD');
 
   // Optional simulated payment failure based on configured successProbability
   if (!customPayload.forceSuccess && Math.random() > state.successProbability) {

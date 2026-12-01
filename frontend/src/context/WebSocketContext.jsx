@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
+import { getAuthToken } from '../services/api';
 
 const WebSocketContext = createContext(null);
 
@@ -19,7 +20,10 @@ export function WebSocketProvider({ children }) {
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = import.meta.env.VITE_WS_URL || `${protocol}//${window.location.host}/ws`;
+    const baseWsUrl = import.meta.env.VITE_WS_URL || `${protocol}//${window.location.host}/ws`;
+    const token = getAuthToken();
+    if (!token) return;
+    const wsUrl = `${baseWsUrl}?token=${encodeURIComponent(token)}`;
     let active = true;
     let reconnectTimer = null;
 
