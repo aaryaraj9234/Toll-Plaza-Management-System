@@ -100,4 +100,17 @@ function broadcastEvent(type, payload) {
   }
 }
 
-module.exports = { initWebSocket, broadcastEvent, verifyWsToken };
+function closeWebSocket() {
+  if (!wss) return;
+  for (const client of wss.clients) {
+    try {
+      client.terminate();
+    } catch {
+      // ignore
+    }
+  }
+  wss.close();
+  wss = null;
+}
+
+module.exports = { initWebSocket, broadcastEvent, verifyWsToken, closeWebSocket };
