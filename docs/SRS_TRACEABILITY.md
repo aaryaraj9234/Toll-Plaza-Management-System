@@ -1,4 +1,4 @@
-# SRS v1.0 Traceability Matrix
+# SRS v2.0 Traceability Matrix
 
 **Project:** Toll Plaza Management System  
 **Author:** Aarya Raj (Techno Main Salt Lake)

@@ -2,7 +2,7 @@
 
 **Project:** Toll Plaza Management System  
 **Author:** Aarya Raj (Techno Main Salt Lake)  
-**Deliverable:** SPMP Deliverable 4 — Architecture Specification (Web Edition, SRS v1.0 Aligned)
+**Deliverable:** SPMP Deliverable 4 — Architecture Specification (Web Edition, SRS v2.0 & SPMP v1.0)
 
 ---
 

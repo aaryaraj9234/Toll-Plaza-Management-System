@@ -6,7 +6,7 @@ const router = express.Router();
 
 router.use(authenticate);
 
-router.get('/', authorize('ADMIN', 'ACCOUNTANT'), (req, res, next) => {
+router.get('/', authorize('ADMIN'), (req, res, next) => {
   try {
     const users = userService.listUsers(req.query);
     res.json({ success: true, data: users });

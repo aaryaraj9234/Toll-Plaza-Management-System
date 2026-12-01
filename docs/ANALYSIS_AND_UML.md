@@ -2,7 +2,7 @@
 
 **Project:** Toll Plaza Management System  
 **Author:** Aarya Raj (Techno Main Salt Lake)  
-**Deliverable:** SPMP Deliverable 3 — Analysis (Aligned with SRS v1.0)
+**Deliverable:** SPMP Deliverable 3 — Analysis (Aligned with SRS v2.0 & SPMP v1.0)
 
 ---
 
@@ -11,7 +11,7 @@
 ### Actors
 1. **Administrator (`ADMIN`)**: Manages users, plaza codes & lane assignments, vehicle registrations (including pending driver self-registrations), FASTag recharges, effective-dated toll rates, alerts, full reports, audit logs, system settings, and database backups.
 2. **Toll Operator (`TOLL_OPERATOR`)**: Operates assigned OPEN lanes, inspects vehicle status, collects tolls (`CASH`, `FASTAG`, `UPI`, `CARD`), obtains supervisor approval for 5-minute duplicate overrides, issues printable receipts, runs traffic simulation/ANPR demos, and views own **My Shift** reports.
-3. **Accountant (`ACCOUNTANT`)**: Reviews financial analytics across lanes/operators, exports CSV reports, audits immutable logs, processes transaction refunds, and can act as supervisor to approve 5-minute duplicate toll overrides.
+3. **Accountant (`ACCOUNTANT`)**: Read-only access to Dashboard, Transactions, Reports & Export, Toll Rates, Vehicles, and immutable Audit Logs, plus refund execution and 5-minute duplicate override supervisor verification; denied access to User Management, Toll Rate mutations, and Lane controls.
 4. **Vehicle Driver (Public Self-Service)**: Submits vehicle and FASTag registration details on `/register-vehicle` (`INACTIVE` pending approval) and receives a confirmation reference (`DRV-REG-*`).
 5. **Bank / Payment Gateway (Simulated Local Service)**: Authorizes `UPI` and `CARD` requests asynchronously via `paymentGatewayService.requestPayment()` before any transaction or receipt is persisted.
 
