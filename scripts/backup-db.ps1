@@ -21,13 +21,8 @@ $dest = [System.IO.Path]::GetFullPath((Join-Path $BackupDir "toll_plaza_$stamp.d
 $srcFull = [System.IO.Path]::GetFullPath($DbPath)
 
 # Use SQLite VACUUM INTO so WAL/SHM uncommitted frames are flushed consistently into a standalone .db
-$nodeScript = @"
-const { DatabaseSync } = require('node:sqlite');
-const db = new DatabaseSync(process.argv[1]);
-const target = process.argv[2].replace(/'/g, "''");
-db.exec("VACUUM INTO '" + target + "'");
-db.close();
-"@
+# Avoid double quotes in inline JS so Windows CreateProcess argument passing never strips them.
+$nodeScript = "const { DatabaseSync } = require('node:sqlite'); const q = String.fromCharCode(39); const db = new DatabaseSync(process.argv[1]); db.exec('VACUUM INTO ' + q + process.argv[2].split(q).join(q + q) + q); db.close();"
 
 & $nodeCmd.Source -e $nodeScript $srcFull $dest
 if ($LASTEXITCODE -ne 0) {
