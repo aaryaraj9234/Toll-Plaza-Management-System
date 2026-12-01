@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
     fastag_balance_paise INTEGER NOT NULL DEFAULT 0 CHECK (fastag_balance_paise >= 0),
     low_balance_threshold_paise INTEGER,
     fastag_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (fastag_status IN ('ACTIVE', 'BLOCKED', 'INACTIVE', 'UNLINKED')),
-    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'BLOCKED', 'INACTIVE')),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'BLOCKED', 'INACTIVE', 'EXEMPT')),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

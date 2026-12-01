@@ -247,6 +247,7 @@ export default function VehiclesPage() {
           <option value="">All Statuses</option>
           <option value="ACTIVE">ACTIVE</option>
           <option value="BLOCKED">BLOCKED</option>
+          <option value="EXEMPT">EXEMPT</option>
           <option value="INACTIVE">INACTIVE</option>
         </select>
       </div>
@@ -458,6 +459,7 @@ export default function VehiclesPage() {
                 >
                   <option value="ACTIVE">ACTIVE</option>
                   <option value="BLOCKED">BLOCKED</option>
+                  <option value="EXEMPT">EXEMPT</option>
                   <option value="INACTIVE">INACTIVE</option>
                 </select>
               </div>

@@ -168,7 +168,7 @@ export default function AppLayout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col overflow-x-hidden">
         <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 lg:px-6 flex items-center justify-between gap-4 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -181,7 +181,7 @@ export default function AppLayout() {
             <div className="min-w-0">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white truncate">{currentTitle}</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block truncate">
-                Toll Plaza Management System • Desktop Edition
+                Toll Plaza Management System • Web Edition
               </p>
             </div>
           </div>

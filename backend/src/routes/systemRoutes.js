@@ -151,7 +151,7 @@ router.post('/anpr/analyze', authorize('ADMIN', 'TOLL_OPERATOR'), (req, res) => 
       confidence: 0,
       manualVerificationRequired: true,
       vehicle: null,
-      note: 'Offline desktop prototype does not bundle native ANPR OCR hardware/models. Please enter or correct the registration number manually.',
+      note: 'Local prototype mode does not bundle native ANPR hardware/OCR models. Please enter or correct the registration number manually.',
     },
   });
 });

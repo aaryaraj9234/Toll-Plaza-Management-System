@@ -63,7 +63,7 @@ Stores registered vehicles and simulated prepaid FASTag wallet state.
 | `fastag_balance_paise` | INTEGER | NOT NULL DEFAULT 0 CHECK (`>= 0`) | Prepaid wallet balance in paise |
 | `low_balance_threshold_paise` | INTEGER | NULLABLE | Per-vehicle alert threshold (falls back to `LOW_BALANCE_THRESHOLD_INR` setting) |
 | `fastag_status` | TEXT | NOT NULL DEFAULT `'ACTIVE'` CHECK (`ACTIVE`, `BLOCKED`, `INACTIVE`, `UNLINKED`) | FASTag operational state |
-| `status` | TEXT | NOT NULL DEFAULT `'ACTIVE'` CHECK (`ACTIVE`, `BLOCKED`, `INACTIVE`) | Passage status (`INACTIVE` used for pending driver self-registrations) |
+| `status` | TEXT | NOT NULL DEFAULT `'ACTIVE'` CHECK (`ACTIVE`, `BLOCKED`, `INACTIVE`, `EXEMPT`) | Passage status (`INACTIVE` for pending registrations; `EXEMPT` grants zero-fee passage) |
 | `created_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | Creation time |
 | `updated_at` | TEXT | NOT NULL DEFAULT `datetime('now')` | Update time |
 

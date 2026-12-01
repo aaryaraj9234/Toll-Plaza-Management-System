@@ -12,7 +12,7 @@ function startServer({
   host = '127.0.0.1',
   dbPath = config.dbPath,
   staticDir = process.env.STATIC_DIR || path.resolve(__dirname, '../../frontend/dist'),
-  serveStatic = process.env.SERVE_STATIC === 'true',
+  serveStatic = process.env.SERVE_STATIC === 'true' || config.nodeEnv === 'production',
 } = {}) {
   const app = createApp({
     dbPath,

@@ -101,9 +101,20 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
     canProceed = false;
     warnings.push({ code: 'VEHICLE_BLOCKED', message: `Vehicle ${normalizedReg} is BLOCKED` });
   }
+  const isExempt = vehicle?.status === 'EXEMPT';
+  const baseAmountPaise = rate.amount_paise;
+  const discountPaise = isExempt ? rate.amount_paise : 0;
+  const amountPaise = isExempt ? 0 : rate.amount_paise;
+
   if (vehicle && vehicle.status === 'INACTIVE') {
     canProceed = false;
     warnings.push({ code: 'VEHICLE_INACTIVE', message: `Vehicle ${normalizedReg} is INACTIVE` });
+  }
+  if (isExempt) {
+    warnings.push({
+      code: 'VEHICLE_EXEMPT',
+      message: `Vehicle ${normalizedReg} is EXEMPT — zero toll payable`,
+    });
   }
   if (recentDuplicate) {
     warnings.push({
@@ -111,18 +122,18 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
       message: `Vehicle ${normalizedReg} was already charged ${windowMinutes}m ago (${recentDuplicate.receipt_number})`,
     });
   }
-  if (paymentMode === 'FASTAG') {
+  if (!isExempt && paymentMode === 'FASTAG') {
     if (!vehicle) {
       canProceed = false;
       warnings.push({ code: 'FASTAG_NOT_ACTIVE', message: 'Unregistered vehicles cannot use FASTag; select CASH, UPI, or CARD' });
     } else if (!vehicle.fastag_id || vehicle.fastag_status !== 'ACTIVE') {
       canProceed = false;
       warnings.push({ code: 'FASTAG_NOT_ACTIVE', message: 'Vehicle does not have an active linked FASTag account' });
-    } else if (vehicle.fastag_balance_paise < rate.amount_paise) {
+    } else if (vehicle.fastag_balance_paise < amountPaise) {
       canProceed = false;
       warnings.push({
         code: 'INSUFFICIENT_FASTAG_BALANCE',
-        message: `Insufficient FASTag balance (INR ${(vehicle.fastag_balance_paise / 100).toFixed(2)} < INR ${(rate.amount_paise / 100).toFixed(2)})`,
+        message: `Insufficient FASTag balance (INR ${(vehicle.fastag_balance_paise / 100).toFixed(2)} < INR ${(amountPaise / 100).toFixed(2)})`,
       });
     }
   }
@@ -131,11 +142,14 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
     registrationNumber: normalizedReg,
     vehicle,
     isRegisteredVehicle: Boolean(vehicle),
+    isExempt,
     effectiveVehicleType,
     journeyType,
     paymentMode,
     rate,
-    amountPaise: rate.amount_paise,
+    baseAmountPaise,
+    discountPaise,
+    amountPaise,
     recentDuplicate,
     warnings,
     canProceed,
@@ -321,7 +335,12 @@ function processToll(payload, actor) {
     approvedSupervisor = verifySupervisorApproval(db, payload.supervisorUsername, payload.supervisorPassword);
   }
 
-  if (paymentMode === 'FASTAG') {
+  const isExempt = vehicle?.status === 'EXEMPT';
+  const baseAmountPaise = rate.amount_paise;
+  const discountPaise = isExempt ? rate.amount_paise : 0;
+  const finalAmountPaise = isExempt ? 0 : rate.amount_paise;
+
+  if (!isExempt && paymentMode === 'FASTAG') {
     if (!vehicle) {
       throw new AppError(
         400,
@@ -358,8 +377,8 @@ function processToll(payload, actor) {
   const transactionUid = generateUid(isSimulated ? 'SIMTXN' : 'TXN');
   const receiptNumber = generateUid(isSimulated ? 'SIMRCP' : 'RCP');
 
-  let paymentReference = null;
-  if (paymentMode === 'UPI' || paymentMode === 'CARD') {
+  let paymentReference = isExempt ? 'EXEMPT-PASS' : null;
+  if (!isExempt && (paymentMode === 'UPI' || paymentMode === 'CARD')) {
     const gatewayRes = requestPayment({
       mode: paymentMode,
       amountPaise: rate.amount_paise,
@@ -396,8 +415,8 @@ function processToll(payload, actor) {
     const hasPaise = payload.cashCollectedPaise !== undefined && payload.cashCollectedPaise !== null && payload.cashCollectedPaise !== '';
     const hasInr = payload.cashCollectedInr !== undefined && payload.cashCollectedInr !== null && payload.cashCollectedInr !== '';
     if (!hasPaise && !hasInr) {
-      if (isSimulated) {
-        cashCollectedPaise = rate.amount_paise;
+      if (isSimulated || isExempt) {
+        cashCollectedPaise = finalAmountPaise;
       } else {
         throw new AppError(400, 'Cash collected amount is required for CASH payments', 'MISSING_CASH_COLLECTED');
       }
@@ -410,21 +429,21 @@ function processToll(payload, actor) {
       cashCollectedPaise = toPaise(payload.cashCollectedInr);
     }
 
-    if (cashCollectedPaise < rate.amount_paise) {
+    if (cashCollectedPaise < finalAmountPaise) {
       throw new AppError(
         400,
-        `Cash collected (INR ${(cashCollectedPaise / 100).toFixed(2)}) is less than toll amount (INR ${(rate.amount_paise / 100).toFixed(2)})`,
+        `Cash collected (INR ${(cashCollectedPaise / 100).toFixed(2)}) is less than toll amount (INR ${(finalAmountPaise / 100).toFixed(2)})`,
         'INSUFFICIENT_CASH_COLLECTED'
       );
     }
-    changeDuePaise = cashCollectedPaise - rate.amount_paise;
+    changeDuePaise = cashCollectedPaise - finalAmountPaise;
   }
 
   let lowBalanceAlertPayload = null;
 
   const createdId = withTransaction((txDb) => {
-    // Simulation must never mutate real vehicle FASTag wallet balances
-    if (paymentMode === 'FASTAG' && !isSimulated) {
+    // Simulation and exempt vehicles must never mutate real vehicle FASTag wallet balances
+    if (!isExempt && paymentMode === 'FASTAG' && !isSimulated) {
       const freshVehicle = txDb.prepare('SELECT * FROM vehicles WHERE id = ?').get(vehicle.id);
       if (!freshVehicle || freshVehicle.fastag_balance_paise < rate.amount_paise) {
         throw new AppError(402, 'Insufficient FASTag balance during atomic deduction', 'INSUFFICIENT_FASTAG_BALANCE');
@@ -487,7 +506,7 @@ function processToll(payload, actor) {
           final_amount_paise, cash_collected_paise, change_due_paise, payment_mode, payment_reference,
           payment_status, idempotency_key, is_simulated, notes
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
       `)
       .run(
         transactionUid,
@@ -499,8 +518,9 @@ function processToll(payload, actor) {
         registrationNumber,
         effectiveVehicleType,
         journeyType,
-        rate.amount_paise,
-        rate.amount_paise,
+        baseAmountPaise,
+        discountPaise,
+        finalAmountPaise,
         cashCollectedPaise,
         changeDuePaise,
         paymentMode,

@@ -520,4 +520,57 @@ describe('Phase 4 Comprehensive RBAC, Security, Payment & WebSocket Suite', () =
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('supports EXEMPT vehicles with zero toll and serves built frontend SPA routes in static mode', async () => {
+    const adminToken = await loginAs(app, 'admin', 'Admin@12345');
+
+    const exemptVeh = await request(app)
+      .post('/api/vehicles')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        registrationNumber: 'WB01EX0001',
+        vehicleType: 'CAR_JEEP_VAN',
+        ownerName: 'Ambulance / Emergency',
+        status: 'EXEMPT',
+      });
+    assert.equal(exemptVeh.status, 201);
+    assert.equal(exemptVeh.body.data.status, 'EXEMPT');
+
+    const previewRes = await request(app)
+      .post('/api/transactions/preview')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ registrationNumber: 'WB01EX0001', laneId: 1, journeyType: 'SINGLE', paymentMode: 'FASTAG' });
+    assert.equal(previewRes.status, 200);
+    assert.equal(previewRes.body.data.isExempt, true);
+    assert.equal(previewRes.body.data.amountPaise, 0);
+
+    const tollRes = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ registrationNumber: 'WB01EX0001', laneId: 1, journeyType: 'SINGLE', paymentMode: 'FASTAG' });
+    assert.equal(tollRes.status, 201);
+    assert.equal(tollRes.body.data.transaction.final_amount_paise, 0);
+    assert.equal(tollRes.body.data.transaction.payment_reference, 'EXEMPT-PASS');
+
+    // Verify SPA static serving + React Router fallback
+    const tmpStaticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tpms-static-'));
+    try {
+      fs.writeFileSync(path.join(tmpStaticDir, 'index.html'), '<!doctype html><div id="root">TPMS Web</div>', 'utf8');
+      closeDb();
+      const staticApp = createApp({ dbPath: ':memory:', seed: false, staticDir: tmpStaticDir });
+      const rootHtml = await request(staticApp).get('/');
+      assert.equal(rootHtml.status, 200);
+      assert.ok(rootHtml.text.includes('TPMS Web'));
+
+      const spaFallback = await request(staticApp).get('/collect');
+      assert.equal(spaFallback.status, 200);
+      assert.ok(spaFallback.text.includes('TPMS Web'));
+
+      const missingApi = await request(staticApp).get('/api/does-not-exist');
+      assert.equal(missingApi.status, 404);
+    } finally {
+      closeDb();
+      fs.rmSync(tmpStaticDir, { recursive: true, force: true });
+    }
+  });
 });

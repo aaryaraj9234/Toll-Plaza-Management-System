@@ -195,6 +195,61 @@ function runMigrations(db) {
     }
   }
 
+  // Safely rebuild vehicles only if old CHECK lacks 'EXEMPT'
+  const vehTableSql = getObjectSql(db, 'table', 'vehicles');
+  if (vehTableSql && !vehTableSql.includes("'EXEMPT'")) {
+    db.exec('PRAGMA foreign_keys = OFF;');
+    db.exec('BEGIN IMMEDIATE;');
+    try {
+      db.exec(`
+        CREATE TABLE vehicles_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          registration_number TEXT NOT NULL UNIQUE,
+          vehicle_type TEXT NOT NULL CHECK (vehicle_type IN (
+            'CAR_JEEP_VAN',
+            'LCV',
+            'BUS',
+            'TRUCK',
+            'THREE_AXLE',
+            'MULTI_AXLE',
+            'HEAVY_MACHINERY'
+          )),
+          owner_name TEXT NOT NULL,
+          owner_phone TEXT,
+          vehicle_model TEXT,
+          state_code TEXT,
+          fastag_id TEXT UNIQUE,
+          fastag_balance_paise INTEGER NOT NULL DEFAULT 0 CHECK (fastag_balance_paise >= 0),
+          low_balance_threshold_paise INTEGER,
+          fastag_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (fastag_status IN ('ACTIVE', 'BLOCKED', 'INACTIVE', 'UNLINKED')),
+          status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'BLOCKED', 'INACTIVE', 'EXEMPT')),
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+      db.exec(`
+        INSERT INTO vehicles_new (
+          id, registration_number, vehicle_type, owner_name, owner_phone, vehicle_model, state_code,
+          fastag_id, fastag_balance_paise, low_balance_threshold_paise, fastag_status, status, created_at, updated_at
+        )
+        SELECT
+          id, registration_number, vehicle_type, owner_name, owner_phone, vehicle_model, state_code,
+          fastag_id, fastag_balance_paise, low_balance_threshold_paise, fastag_status, status, created_at, updated_at
+        FROM vehicles;
+      `);
+      db.exec('DROP TABLE vehicles;');
+      db.exec('ALTER TABLE vehicles_new RENAME TO vehicles;');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_vehicles_reg ON vehicles(registration_number);');
+      db.exec('CREATE INDEX IF NOT EXISTS idx_vehicles_type_status ON vehicles(vehicle_type, status);');
+      db.exec('COMMIT;');
+    } catch (err) {
+      db.exec('ROLLBACK;');
+      throw err;
+    } finally {
+      db.exec('PRAGMA foreign_keys = ON;');
+    }
+  }
+
   // Ensure audit_logs immutability triggers exist even on older DBs
   db.exec(`
     CREATE TRIGGER IF NOT EXISTS prevent_audit_logs_update

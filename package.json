@@ -1,22 +1,22 @@
 {
   "name": "toll-plaza-management-system",
   "version": "1.0.0",
-  "description": "Enterprise Toll Plaza Management System (Desktop Edition: React + Electron + Node.js + Express + SQLite)",
+  "description": "Enterprise Toll Plaza Management System (Full-Stack Web Application: React + Vite + Tailwind CSS + Node.js + Express + SQLite)",
   "author": "Aarya Raj",
   "license": "MIT",
   "private": true,
   "scripts": {
     "install:backend": "npm --prefix backend install",
     "install:frontend": "npm --prefix frontend install",
-    "install:electron": "npm --prefix electron install",
-    "install:all": "npm run install:backend && npm run install:frontend && npm run install:electron",
+    "install:all": "npm run install:backend && npm run install:frontend",
     "dev:backend": "npm --prefix backend run dev",
     "dev:frontend": "npm --prefix frontend run dev",
-    "dev:electron": "npm --prefix electron run dev",
+    "dev": "node scripts/run-dev.js",
+    "build": "npm --prefix frontend run build",
     "build:frontend": "npm --prefix frontend run build",
+    "start": "node scripts/run-prod.js",
     "test:backend": "npm --prefix backend test",
     "test:frontend": "npm --prefix frontend test",
-    "test": "npm run test:backend && npm run test:frontend",
-    "package:win": "npm run build:frontend && npm --prefix electron run package:win"
+    "test": "npm run test:backend && npm run test:frontend"
   }
 }

@@ -2,56 +2,50 @@
 
 **Project:** Toll Plaza Management System  
 **Author:** Aarya Raj (Techno Main Salt Lake)  
-**Deliverable:** SPMP Deliverable 4 — Architecture Specification (SRS v1.0 Aligned)
+**Deliverable:** SPMP Deliverable 4 — Architecture Specification (Web Edition, SRS v1.0 Aligned)
 
 ---
 
-## 1. System Architecture (Desktop 3-Tier Modular Monolith)
+## 1. System Architecture (Full-Stack 3-Tier Web Monolith)
 
-The application runs as a self-contained Windows desktop application packaged with **Electron**, or as a client/server web app during development:
+The application runs as a modern full-stack browser-based web application:
 
-1. **Desktop Shell (`electron/`)**:
-   - Launches the Electron `BrowserWindow` with `contextIsolation: true` and `nodeIntegration: false`.
-   - Embeds the local **Node.js 22 + Express** backend server on `127.0.0.1` (random free port in packaged builds; `5000` in dev).
-   - Configures packaged runtime environment safely: sets `NODE_ENV=production`, `SEED_DEMO_DATA=false` (unless explicitly enabled), writes rotating logs under `app.getPath('userData')/logs`, and stores the auto-generated production `JWT_SECRET` in `app.getPath('userData')/.jwt_secret`.
-   - Exposes `window.electronAPI` (`printReceipt`, `getAppInfo`) via [electron/preload.js](../electron/preload.js).
-2. **Presentation Layer (`frontend/`)**:
-   - React 18 + Vite + Tailwind CSS + Recharts + Lucide React SPA bundled with `@rollup/wasm-node` (zero unsigned `.node` addons).
-   - Role-aware navigation (`frontend/src/constants/navigation.js`), public driver self-registration route (`/register-vehicle`), forced first-login password change workflow, supervisor duplicate override prompt, and authenticated `/ws` client (`?token=` + message fallback).
-3. **Application & Business Layer (`backend/`)**:
-   - Express REST API (`routes -> services -> db`) protected by JWT verification, forced password-change guard, account lockout, and login/public rate limiters.
-   - Integer paise monetary math (`1 INR = 100 paise`), IST (`UTC+5:30`) date helpers (`backend/src/utils/dateTime.js`), simulated local payment gateway (`paymentGatewayService.js`), and authenticated WebSocket broadcaster (`websocket.js`).
-4. **Data Persistence Layer (`backend/src/db/`)**:
+1. **Presentation Layer (`frontend/`):**
+   - Responsive React 18 + Vite + Tailwind CSS + Recharts + Lucide React SPA bundled with `@rollup/wasm-node` (zero unsigned `.node` addons).
+   - Collapsible desktop sidebar and mobile slide-over hamburger drawer (`< lg`), operator-first two-column Toll Collection checkout layout, `overflow-x-auto` data tables, dark/light theme support, and browser `@media print` CSS isolating `#printable-receipt` cleanly.
+   - Role-aware navigation (`frontend/src/constants/navigation.js`), public driver self-registration route (`/register-vehicle`), forced first-login password change screen, supervisor duplicate override inputs, and authenticated `/ws` client (`?token=`).
+2. **Application & Business Layer (`backend/`):**
+   - Express REST API (`routes -> services -> db`) served standalone on port `5000` (proxied by Vite on `5173` during development) or directly serving `frontend/dist` with React Router `index.html` fallback in production (`NODE_ENV=production` / `SERVE_STATIC=true`).
+   - Protected by JWT verification, `PASSWORD_CHANGE_REQUIRED` guard, account lockout, and rate limiters.
+   - Integer paise monetary math (`1 INR = 100 paise`), IST (`UTC+5:30`) date helpers (`backend/src/utils/dateTime.js`), simulated local payment gateway (`paymentGatewayService.js`), `EXEMPT` zero-fee support, and authenticated WebSocket broadcaster (`websocket.js`).
+3. **Data Persistence Layer (`backend/src/db/`):**
    - Node 22 built-in `node:sqlite` (`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;`).
-   - Safe startup schema migrations (idempotent column checks and transactional table rebuilds) and append-only `audit_logs` SQLite triggers (`prevent_audit_logs_update`, `prevent_audit_logs_delete`).
-   - Consistent point-in-time database backups using `VACUUM INTO` (`GET /api/system/backup` and `scripts/backup-db.ps1`).
+   - Safe startup schema migrations (idempotent column checks and transactional CHECK-constraint table rebuilds) and append-only `audit_logs` SQLite triggers (`prevent_audit_logs_update`, `prevent_audit_logs_delete`).
+   - Rotating logs (`LOG_DIR`) and consistent point-in-time database backups using `VACUUM INTO` (`GET /api/system/backup` and `scripts/backup-db.ps1`).
 
 ```mermaid
 flowchart TB
-    subgraph Electron["Electron Desktop Shell (Windows .exe)"]
-        Main["Electron Main Process (userData DB, Logs, Secret)"]
-        Preload["Preload ContextBridge (IPC)"]
-        subgraph Renderer["Renderer Process (React 18 + Vite + Tailwind)"]
-            Public["Public Route: /register-vehicle"]
-            Pages["Protected Pages: Booth, Vehicles, Rates, Lanes, Reports, Sim, Users, Audit"]
-            WSClient["Authenticated WebSocket Client"]
-        end
-        subgraph Backend["Embedded Node.js 22 + Express Server"]
-            Auth["Auth, RBAC, Rate Limit & Must-Change-Password Middleware"]
-            Routes["11 REST Route Modules (/api/*)"]
-            Services["10 Business Services + Simulated Payment Gateway"]
-            WSServer["Authenticated WebSocket Server (/ws)"]
-        end
-        SQLite[("SQLite WAL Database (node:sqlite)")]
-        FileLogs["Rotating App Logs (LOG_DIR)"]
+    Browser["Modern Web Browser (Desktop / Tablet / Mobile)"]
+    subgraph Frontend["Presentation Layer (React 18 + Vite + Tailwind CSS)"]
+        Public["Public Route: /register-vehicle"]
+        Pages["Responsive AppLayout & Role-Protected Pages"]
+        Print["@media print Clean Receipt & Shift Report Views"]
+        WSClient["Authenticated WebSocket Client"]
     end
+    subgraph Backend["Application Layer (Node.js 22 + Express Server)"]
+        Static["Express Static + SPA Fallback (frontend/dist in production)"]
+        Auth["Auth, RBAC, Rate Limit & Must-Change-Password Middleware"]
+        Routes["11 REST Route Modules (/api/*)"]
+        Services["10 Business Services + Simulated Payment Gateway"]
+        WSServer["Authenticated WebSocket Server (/ws)"]
+    end
+    SQLite[("SQLite WAL Database (node:sqlite)")]
+    FileLogs["Rotating App Logs (LOG_DIR)"]
 
-    Main --> Backend
-    Main --> Renderer
-    Preload <--> Renderer
+    Browser --> Static --> Frontend
     Public -->|HTTP POST| Routes
     Pages <-->|HTTP JSON + Bearer JWT| Auth --> Routes
-    WSClient <-->|JWT Token Auth + Events| WSServer
+    WSClient <-->|JWT Token Auth + Live Events| WSServer
     Routes --> Services
     Services --> SQLite
     Services --> WSServer
@@ -180,7 +174,7 @@ erDiagram
 
 | Left Side (Design Deliverable) | Right Side (Executed Test Suite) |
 |---|---|
-| SRS Functional Requirements (`FR-1..FR-9`) & User Acceptance | `backend/tests/integration/api.test.js` (Suites TC-AUTH, TC-VEH, TC-RATE, TC-TOLL, TC-REP, TC-SIM, PHASE1–PHASE3) |
-| RBAC Matrix, Security Controls & Gateway Integration | `backend/tests/integration/rbac-and-security.test.js` (RBAC matrix, Gateway failure safety, WebSocket JWT auth, First-login password change, `JWT_SECRET` persistence, `< 2000 ms` latency check) |
+| SRS Functional Requirements (`FR-1..FR-10`) & User Acceptance | `backend/tests/integration/api.test.js` (Suites TC-AUTH, TC-VEH, TC-RATE, TC-TOLL, TC-REP, TC-SIM, PHASE1–PHASE3) |
+| RBAC Matrix, Security Controls, Exempt Vehicles, SPA Static Routing & Gateway Integration | `backend/tests/integration/rbac-and-security.test.js` (RBAC matrix, Gateway failure safety, WebSocket JWT auth, First-login password change, `JWT_SECRET` persistence, `EXEMPT` vehicle zero toll, SPA static fallback, `< 2000 ms` latency check) |
 | Detailed Component Design (Validators, Currency & Nav Rules) | `backend/tests/unit/validators.test.js` & `frontend/src/tests/*.test.mjs` |
-| System Packaging & Desktop Verification | `npm.cmd --prefix frontend run build`, `npm.cmd --prefix electron run package:win`, and end-to-end HTTP + PowerShell backup smoke tests |
+| Web Build & Backup Verification | `npm.cmd run build` (`frontend/dist`), `scripts/run-prod.js`, and PowerShell `VACUUM INTO` backup script |

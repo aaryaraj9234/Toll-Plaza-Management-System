@@ -231,7 +231,7 @@ export default function ReportsPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm overflow-x-auto">
               <h3 className="font-bold text-sm mb-3">Vehicle-Category Collection Report</h3>
               <table className="w-full text-sm">
                 <thead>
@@ -257,7 +257,7 @@ export default function ReportsPage() {
               </table>
             </div>
 
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm overflow-x-auto">
               <h3 className="font-bold text-sm mb-3">Lane-Wise Collection Report</h3>
               <table className="w-full text-sm">
                 <thead>
@@ -283,7 +283,7 @@ export default function ReportsPage() {
           </div>
 
           {!isOperator && (
-            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm overflow-x-auto">
               <h3 className="font-bold text-sm mb-3">Operator Collection Summary</h3>
               <table className="w-full text-sm">
                 <thead>

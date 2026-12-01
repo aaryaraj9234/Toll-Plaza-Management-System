@@ -7,12 +7,8 @@ import StatusBadge from './StatusBadge';
 export default function ReceiptModal({ transaction, onClose }) {
   if (!transaction) return null;
 
-  const handlePrint = async () => {
-    if (window.electronAPI?.printReceipt) {
-      await window.electronAPI.printReceipt();
-    } else {
-      window.print();
-    }
+  const handlePrint = () => {
+    window.print();
   };
 
   const plazaName = transaction.plazaInfo?.PLAZA_NAME || 'Dankuni Express Toll Plaza (NH-19)';

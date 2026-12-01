@@ -43,7 +43,7 @@ export default function LoginPage() {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-semibold">
               <ShieldCheck className="h-4 w-4" />
-              Enterprise Desktop Edition
+              Enterprise Web Edition
             </div>
             <h1 className="mt-5 text-3xl font-extrabold tracking-tight leading-tight">
               Toll Plaza Management System
@@ -158,7 +158,7 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-4 text-xs text-slate-400 text-center">
-            React • Electron • Node.js • SQLite — Built per SRS & SPMP v1.0
+            React • Vite • Node.js • Express • SQLite — Built per SRS & SPMP v1.0
           </p>
         </div>
       </div>

@@ -19,7 +19,16 @@ const simulationRoutes = require('./routes/simulationRoutes');
 const systemRoutes = require('./routes/systemRoutes');
 const publicRoutes = require('./routes/publicRoutes');
 
-function createApp({ dbPath, seed = true, staticDir = null } = {}) {
+const DEFAULT_STATIC_DIR = path.resolve(__dirname, '../../frontend/dist');
+
+function createApp({
+  dbPath,
+  seed = true,
+  staticDir =
+    process.env.NODE_ENV === 'production' || process.env.SERVE_STATIC === 'true'
+      ? process.env.STATIC_DIR || DEFAULT_STATIC_DIR
+      : null,
+} = {}) {
   const db = initDb(dbPath);
   if (seed) {
     seedDatabase(db);
@@ -61,7 +70,7 @@ function createApp({ dbPath, seed = true, staticDir = null } = {}) {
 
   if (staticDir && fs.existsSync(staticDir)) {
     app.use(express.static(staticDir));
-    app.get(/^(?!\/api).*/, (_req, res) => {
+    app.get(/^(?!\/api|\/ws).*/, (_req, res) => {
       res.sendFile(path.join(staticDir, 'index.html'));
     });
   }
