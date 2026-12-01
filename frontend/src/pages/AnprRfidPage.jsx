@@ -1,0 +1,249 @@
+import React, { useEffect, useState } from 'react';
+import { Camera, Radio, CheckCircle2, AlertTriangle } from 'lucide-react';
+import api from '../services/api';
+import { useToast } from '../context/ToastContext';
+import { formatINR } from '../utils/formatters';
+import { VEHICLE_TYPE_LABELS } from '../constants/enums';
+import StatusBadge from '../components/StatusBadge';
+import ReceiptModal from '../components/ReceiptModal';
+
+export default function AnprRfidPage() {
+  const { showToast } = useToast();
+  const [lanes, setLanes] = useState([]);
+  const [laneId, setLaneId] = useState('');
+
+  // RFID state
+  const [fastagId, setFastagId] = useState('FTAG-WB-900101');
+  const [rfidVehicle, setRfidVehicle] = useState(null);
+  const [receiptTx, setReceiptTx] = useState(null);
+
+  // ANPR state
+  const [imagePreview, setImagePreview] = useState('');
+  const [anprResult, setAnprResult] = useState(null);
+  const [manualPlate, setManualPlate] = useState('');
+
+  useEffect(() => {
+    api.get('/lanes').then((res) => {
+      setLanes(res.data.data);
+      const open = res.data.data.find((l) => l.status === 'OPEN') || res.data.data[0];
+      if (open) setLaneId(String(open.id));
+    });
+  }, []);
+
+  const handleRfidDetect = async () => {
+    try {
+      const res = await api.get(`/vehicles/lookup?fastagId=${encodeURIComponent(fastagId)}`);
+      setRfidVehicle(res.data.data);
+      showToast(`RFID Tag ${fastagId} detected for ${res.data.data.registration_number}`, 'success');
+    } catch (err) {
+      setRfidVehicle(null);
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleRfidDeduct = async () => {
+    if (!rfidVehicle) return;
+    try {
+      const res = await api.post('/transactions', {
+        laneId: Number(laneId),
+        registrationNumber: rfidVehicle.registration_number,
+        journeyType: 'SINGLE',
+        paymentMode: 'FASTAG',
+        idempotencyKey: `RFID-${Date.now()}-${rfidVehicle.registration_number}`,
+      });
+      setReceiptTx(res.data.data.transaction);
+      showToast('FASTag RFID toll deducted & barrier opened!', 'success');
+      handleRfidDetect();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setImagePreview(url);
+    try {
+      const res = await api.post('/system/anpr/analyze', { filename: file.name });
+      const data = res.data.data;
+      setAnprResult(data);
+      setManualPlate(data.registrationNumber || '');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleAnprVerifyAndBill = async () => {
+    if (!manualPlate.trim()) {
+      showToast('Enter or confirm registration number first', 'warning');
+      return;
+    }
+    try {
+      const res = await api.post('/transactions', {
+        laneId: Number(laneId),
+        registrationNumber: manualPlate.trim().toUpperCase(),
+        vehicleType: anprResult?.vehicle?.vehicle_type || 'CAR_JEEP_VAN',
+        journeyType: 'SINGLE',
+        paymentMode: anprResult?.vehicle?.fastag_status === 'ACTIVE' ? 'FASTAG' : 'CASH',
+        idempotencyKey: `ANPR-${Date.now()}-${manualPlate}`,
+      });
+      setReceiptTx(res.data.data.transaction);
+      showToast('Transaction processed from ANPR terminal', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 p-4 text-xs text-blue-800 dark:text-blue-200">
+        <strong>Prototype Hardware Simulation Notice:</strong> Per SRS Section 1.3 & 3.6, physical RFID readers
+        and ANPR OCR cameras are not connected in this desktop prototype. This module demonstrates the hardware
+        integration workflow using simulated RFID tags and manual-fallback ANPR image analysis.
+      </div>
+
+      <div className="max-w-xs">
+        <label className="block text-xs font-semibold mb-1">Active Toll Lane</label>
+        <select
+          value={laneId}
+          onChange={(e) => setLaneId(e.target.value)}
+          className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+        >
+          {lanes.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.lane_number} — {l.lane_name} [{l.status}]
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* RFID Simulation */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600">
+              <Radio className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-bold">Simulated RFID FASTag Reader</h3>
+              <p className="text-xs text-slate-500">Scan a FASTag ID to validate account & deduct toll</p>
+            </div>
+          </div>
+
+          <div className="flex gap-2">
+            <input
+              value={fastagId}
+              onChange={(e) => setFastagId(e.target.value.toUpperCase())}
+              placeholder="FTAG-WB-900101"
+              className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono uppercase"
+            />
+            <button
+              onClick={handleRfidDetect}
+              className="px-4 py-2 rounded-xl bg-navy-700 text-white text-sm font-semibold"
+            >
+              Simulate Scan
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 text-xs">
+            {['FTAG-WB-900101', 'FTAG-DL-900104', 'FTAG-WB-900106'].map((tag) => (
+              <button
+                key={tag}
+                onClick={() => setFastagId(tag)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 font-mono"
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+
+          {rfidVehicle && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-4 space-y-3 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-base">{rfidVehicle.registration_number}</span>
+                <StatusBadge value={rfidVehicle.status} />
+              </div>
+              <p className="text-xs text-slate-500">
+                {VEHICLE_TYPE_LABELS[rfidVehicle.vehicle_type]} • Owner: {rfidVehicle.owner_name}
+              </p>
+              <p className="font-semibold text-emerald-600">
+                Wallet Balance: {formatINR(rfidVehicle.fastag_balance_paise)}
+              </p>
+              <button
+                onClick={handleRfidDeduct}
+                className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm"
+              >
+                Deduct Toll & Open Barrier
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* ANPR Manual-Fallback Module */}
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600">
+              <Camera className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-bold">ANPR Camera Upload & Manual Fallback</h3>
+              <p className="text-xs text-slate-500">
+                Upload a vehicle image (e.g. named WB02AB1234.jpg) or enter plate manually
+              </p>
+            </div>
+          </div>
+
+          <input
+            type="file"
+            accept="image/*"
+            onChange={handleImageUpload}
+            className="block w-full text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-navy-700 file:text-white hover:file:bg-navy-800"
+          />
+
+          {imagePreview && (
+            <img
+              src={imagePreview}
+              alt="Uploaded vehicle frame"
+              className="h-36 w-full object-cover rounded-xl border border-slate-200 dark:border-slate-700"
+            />
+          )}
+
+          {anprResult && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700 p-3 text-xs space-y-1">
+              <div className="flex items-center gap-2 font-semibold">
+                {anprResult.detected ? (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                )}
+                <span>{anprResult.source} (Confidence: {Math.round(anprResult.confidence * 100)}%)</span>
+              </div>
+              <p className="text-slate-500">{anprResult.note}</p>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold">Verified / Manual Registration Number</label>
+            <div className="flex gap-2">
+              <input
+                value={manualPlate}
+                onChange={(e) => setManualPlate(e.target.value.toUpperCase())}
+                placeholder="WB02AB1234"
+                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold uppercase"
+              />
+              <button
+                onClick={handleAnprVerifyAndBill}
+                className="px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold"
+              >
+                Bill Vehicle
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ReceiptModal transaction={receiptTx} onClose={() => setReceiptTx(null)} />
+    </div>
+  );
+}
