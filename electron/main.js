@@ -6,7 +6,10 @@ let backendHandle = null;
 
 function resolveBackendPaths() {
   if (app.isPackaged) {
+    process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+    process.env.SEED_DEMO_DATA = process.env.SEED_DEMO_DATA || 'false';
     process.env.LOG_DIR = process.env.LOG_DIR || path.join(app.getPath('userData'), 'logs');
+    process.env.JWT_SECRET_FILE = process.env.JWT_SECRET_FILE || path.join(app.getPath('userData'), '.jwt_secret');
     return {
       serverPath: path.join(process.resourcesPath, 'backend', 'src', 'server.js'),
       staticDir: path.join(process.resourcesPath, 'frontend', 'dist'),

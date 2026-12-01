@@ -11,9 +11,15 @@ function seedDatabase(db) {
     const accHash = bcrypt.hashSync('Account@123', config.bcryptRounds);
 
     const insertUser = db.prepare(`
-      INSERT INTO users (username, full_name, email, phone, password_hash, role, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
+      INSERT INTO users (username, full_name, email, phone, password_hash, role, must_change_password, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
     `);
+
+    const mustChangeBootstrap =
+      process.env.FORCE_ADMIN_PASSWORD_CHANGE === 'true' ||
+      (process.env.NODE_ENV !== 'test' && process.env.FORCE_ADMIN_PASSWORD_CHANGE !== 'false')
+        ? 1
+        : 0;
 
     insertUser.run(
       config.bootstrapAdminUsername,
@@ -21,13 +27,14 @@ function seedDatabase(db) {
       config.bootstrapAdminEmail,
       '+91-9830011223',
       adminHash,
-      'ADMIN'
+      'ADMIN',
+      mustChangeBootstrap
     );
 
     if (config.seedDemoData) {
-      insertUser.run('operator1', 'Aarya Raj', 'operator1@tollplaza.local', '+91-9830044556', opHash, 'TOLL_OPERATOR');
-      insertUser.run('operator2', 'Priya Sharma (Lane Operator)', 'operator2@tollplaza.local', '+91-9830077889', opHash, 'TOLL_OPERATOR');
-      insertUser.run('accountant1', 'Suresh Verma (Accountant)', 'accountant@tollplaza.local', '+91-9830099001', accHash, 'ACCOUNTANT');
+      insertUser.run('operator1', 'Aarya Raj', 'operator1@tollplaza.local', '+91-9830044556', opHash, 'TOLL_OPERATOR', 0);
+      insertUser.run('operator2', 'Priya Sharma (Lane Operator)', 'operator2@tollplaza.local', '+91-9830077889', opHash, 'TOLL_OPERATOR', 0);
+      insertUser.run('accountant1', 'Suresh Verma (Accountant)', 'accountant@tollplaza.local', '+91-9830099001', accHash, 'ACCOUNTANT', 0);
     }
     logger.info('Seeded default user accounts');
   }
@@ -106,7 +113,7 @@ function seedDatabase(db) {
         registration_number, vehicle_type, owner_name, owner_phone, vehicle_model, state_code,
         fastag_id, fastag_balance_paise, low_balance_threshold_paise, fastag_status, status
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 15000, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
     `);
 
     const demoVehicles = [

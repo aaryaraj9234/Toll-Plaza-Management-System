@@ -50,7 +50,10 @@ function getDashboardStats(actor = null) {
       SELECT
         COUNT(*) AS total_vehicles,
         COALESCE(SUM(CASE WHEN status = 'BLOCKED' THEN 1 ELSE 0 END), 0) AS blocked_vehicles,
-        COALESCE(SUM(CASE WHEN fastag_status = 'ACTIVE' AND fastag_balance_paise <= low_balance_threshold_paise THEN 1 ELSE 0 END), 0) AS low_balance_vehicles
+        COALESCE(SUM(CASE WHEN fastag_status = 'ACTIVE' AND fastag_balance_paise <= COALESCE(
+          low_balance_threshold_paise,
+          COALESCE((SELECT CAST(setting_value AS REAL) * 100 FROM system_settings WHERE setting_key = 'LOW_BALANCE_THRESHOLD_INR'), 15000)
+        ) THEN 1 ELSE 0 END), 0) AS low_balance_vehicles
       FROM vehicles
     `)
     .get();

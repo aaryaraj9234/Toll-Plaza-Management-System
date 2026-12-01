@@ -10,6 +10,8 @@ import Modal from '../components/Modal';
 export default function UsersPage() {
   const { showToast } = useToast();
   const [users, setUsers] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({
@@ -25,12 +27,13 @@ export default function UsersPage() {
 
   const loadUsers = useCallback(async () => {
     try {
-      const res = await api.get('/users');
-      setUsers(res.data.data);
+      const res = await api.get(`/users?page=${page}&limit=20`);
+      setUsers(res.data.data.items || []);
+      setPagination(res.data.data.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch (err) {
       showToast(err.message, 'error');
     }
-  }, [showToast]);
+  }, [page, showToast]);
 
   useEffect(() => {
     loadUsers();
@@ -140,6 +143,27 @@ export default function UsersPage() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>Total users: {pagination.total}</span>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={pagination.page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span>Page {pagination.page} of {pagination.totalPages}</span>
+          <button
+            disabled={pagination.page >= pagination.totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       <Modal open={modalOpen} title={editing ? `Edit User (${editing.username})` : 'Create User Account'} onClose={() => setModalOpen(false)}>

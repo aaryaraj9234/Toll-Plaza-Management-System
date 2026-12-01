@@ -54,37 +54,39 @@ export default function LoginPage() {
             </p>
           </div>
 
-          <div className="mt-8 pt-6 border-t border-slate-700/70">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
-              Demo Accounts (Click to Autofill)
-            </p>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => fillDemo('admin', 'Admin@12345')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-blue-300">Administrator:</span>{' '}
-                <span className="text-slate-200">admin / Admin@12345</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('operator1', 'Operator@123')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-emerald-300">Toll Operator:</span>{' '}
-                <span className="text-slate-200">operator1 / Operator@123</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => fillDemo('accountant1', 'Account@123')}
-                className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
-              >
-                <span className="font-semibold text-amber-300">Accountant:</span>{' '}
-                <span className="text-slate-200">accountant1 / Account@123</span>
-              </button>
+          {import.meta.env.DEV && (
+            <div className="mt-8 pt-6 border-t border-slate-700/70">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+                Demo Accounts (Development Only)
+              </p>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => fillDemo('admin', 'Admin@12345')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-blue-300">Administrator:</span>{' '}
+                  <span className="text-slate-200">admin / Admin@12345</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('operator1', 'Operator@123')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-emerald-300">Toll Operator:</span>{' '}
+                  <span className="text-slate-200">operator1 / Operator@123</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => fillDemo('accountant1', 'Account@123')}
+                  className="w-full text-left px-3 py-2 rounded-lg bg-slate-800/80 hover:bg-slate-800 border border-slate-700/70 text-xs transition"
+                >
+                  <span className="font-semibold text-amber-300">Accountant:</span>{' '}
+                  <span className="text-slate-200">accountant1 / Account@123</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Right Form */}

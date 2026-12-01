@@ -15,10 +15,12 @@ export default function VehiclesPage() {
   const canCreate = isAdmin || user?.role === 'TOLL_OPERATOR';
 
   const [vehicles, setVehicles] = useState([]);
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [page, setPage] = useState(1);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState(null);
@@ -40,18 +42,19 @@ export default function VehiclesPage() {
   const loadVehicles = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ page: String(page), limit: '20' });
       if (search) params.set('search', search);
       if (typeFilter) params.set('vehicleType', typeFilter);
       if (statusFilter) params.set('status', statusFilter);
       const res = await api.get(`/vehicles?${params.toString()}`);
       setVehicles(res.data.data.items);
+      setPagination(res.data.data.pagination || { page: 1, totalPages: 1, total: 0 });
     } catch (err) {
       showToast(err.message, 'error');
     } finally {
       setLoading(false);
     }
-  }, [search, typeFilter, statusFilter, showToast]);
+  }, [page, search, typeFilter, statusFilter, showToast]);
 
   useEffect(() => {
     loadVehicles();
@@ -219,14 +222,14 @@ export default function VehiclesPage() {
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search Reg No, FASTag ID, or Owner..."
             className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
           />
         </div>
         <select
           value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
+          onChange={(e) => { setTypeFilter(e.target.value); setPage(1); }}
           className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
         >
           <option value="">All Categories</option>
@@ -238,7 +241,7 @@ export default function VehiclesPage() {
         </select>
         <select
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
+          onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}
           className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
         >
           <option value="">All Statuses</option>
@@ -346,6 +349,28 @@ export default function VehiclesPage() {
             )}
           </tbody>
         </table>
+      </div>
+
+      {/* Pagination */}
+      <div className="flex items-center justify-between text-xs text-slate-500">
+        <span>Total vehicles: {pagination.total}</span>
+        <div className="flex items-center gap-2">
+          <button
+            disabled={pagination.page <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Previous
+          </button>
+          <span>Page {pagination.page} of {pagination.totalPages}</span>
+          <button
+            disabled={pagination.page >= pagination.totalPages}
+            onClick={() => setPage((p) => p + 1)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
       </div>
 
       {/* Add/Edit Modal */}
@@ -529,6 +554,29 @@ export default function VehiclesPage() {
                           {l.entry_type === 'DEDUCTION' ? '-' : '+'}{formatINR(l.amount_paise)}
                         </span>
                         <p className="text-slate-400">Bal: {formatINR(l.balance_after_paise)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <h4 className="font-semibold mb-2">Recent Toll Transactions</h4>
+              {(!detailData.transactions || detailData.transactions.length === 0) ? (
+                <p className="text-xs text-slate-400">No toll transactions recorded yet.</p>
+              ) : (
+                <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+                  {detailData.transactions.map((tx) => (
+                    <div key={tx.id} className="px-3 py-2 flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-mono font-semibold">{tx.receipt_number}</span> • {tx.lane_number} ({tx.journey_type})
+                        <p className="text-slate-400">{formatDateTime(tx.created_at)}</p>
+                      </div>
+                      <div className="text-right flex items-center gap-2">
+                        <StatusBadge value={tx.payment_mode} />
+                        <span className="font-bold">{formatINR(tx.final_amount_paise)}</span>
+                        <StatusBadge value={tx.payment_status} />
                       </div>
                     </div>
                   ))}

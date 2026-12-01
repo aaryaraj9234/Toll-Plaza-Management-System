@@ -78,6 +78,9 @@ function createRate(payload, actor) {
   const vehicleType = assertEnum(payload.vehicleType, VEHICLE_TYPES, 'vehicleType');
   const journeyType = assertEnum(payload.journeyType, JOURNEY_TYPES, 'journeyType');
   const amountPaise = toPaise(payload.amountInr);
+  if (amountPaise <= 0) {
+    throw new AppError(400, 'Toll rate amount must be greater than zero', 'INVALID_AMOUNT');
+  }
   const effectiveDate = payload.effectiveDate || getTodayIstDate();
   const notes = payload.notes ? String(payload.notes).trim() : null;
 
@@ -133,13 +136,35 @@ function updateRate(id, payload, actor) {
   if (!existing) throw new AppError(404, 'Toll rate not found', 'RATE_NOT_FOUND');
 
   const newAmountPaise = payload.amountInr !== undefined ? toPaise(payload.amountInr) : existing.amount_paise;
+  if (newAmountPaise <= 0) {
+    throw new AppError(400, 'Toll rate amount must be greater than zero', 'INVALID_AMOUNT');
+  }
   const newEffectiveDate = payload.effectiveDate || existing.effective_date;
   const newNotes = payload.notes !== undefined ? (payload.notes ? String(payload.notes).trim() : null) : existing.notes;
   const isActive = payload.isActive !== undefined ? (payload.isActive ? 1 : 0) : existing.is_active;
 
   const usedInTx = db.prepare('SELECT COUNT(*) AS cnt FROM toll_transactions WHERE rate_id = ?').get(id).cnt;
+  const todayIst = getTodayIstDate();
 
   const result = withTransaction((txDb) => {
+    if (existing.is_active === 1 && isActive === 0) {
+      const otherEffective = txDb
+        .prepare(`
+          SELECT id FROM toll_rates
+          WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1
+            AND effective_date <= ? AND id != ?
+          LIMIT 1
+        `)
+        .get(existing.vehicle_type, existing.journey_type, todayIst, id);
+      if (!otherEffective) {
+        throw new AppError(
+          400,
+          'Cannot deactivate the only active effective rate for this vehicle and journey type',
+          'LAST_ACTIVE_RATE'
+        );
+      }
+    }
+
     if (usedInTx > 0 && newAmountPaise !== existing.amount_paise) {
       txDb.prepare("UPDATE toll_rates SET is_active = 0, updated_at = datetime('now') WHERE id = ?").run(id);
       const info = txDb

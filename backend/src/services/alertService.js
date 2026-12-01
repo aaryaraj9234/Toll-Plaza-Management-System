@@ -68,7 +68,7 @@ function listAlerts({ alertType = '', isRead = '', includeSimulated = true, limi
 
   const items = db.prepare(query).all(...params);
   const unreadCount = db
-    .prepare('SELECT COUNT(*) AS cnt FROM alerts WHERE is_read = 0')
+    .prepare('SELECT COUNT(*) AS cnt FROM alerts WHERE is_read = 0 AND is_simulated = 0')
     .get().cnt;
 
   return { items, unreadCount };

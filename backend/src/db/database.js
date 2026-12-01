@@ -60,6 +60,9 @@ function runMigrations(db) {
   if (!hasColumn(db, 'users', 'plaza_code')) {
     db.exec('ALTER TABLE users ADD COLUMN plaza_code TEXT;');
   }
+  if (!hasColumn(db, 'users', 'must_change_password')) {
+    db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;');
+  }
   if (!hasColumn(db, 'toll_transactions', 'cash_collected_paise')) {
     db.exec('ALTER TABLE toll_transactions ADD COLUMN cash_collected_paise INTEGER;');
   }
@@ -191,6 +194,22 @@ function runMigrations(db) {
       db.exec('PRAGMA foreign_keys = ON;');
     }
   }
+
+  // Ensure audit_logs immutability triggers exist even on older DBs
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS prevent_audit_logs_update
+    BEFORE UPDATE ON audit_logs
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be modified');
+    END;
+  `);
+  db.exec(`
+    CREATE TRIGGER IF NOT EXISTS prevent_audit_logs_delete
+    BEFORE DELETE ON audit_logs
+    BEGIN
+      SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be deleted');
+    END;
+  `);
 }
 
 function getDb() {

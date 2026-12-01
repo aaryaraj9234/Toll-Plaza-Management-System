@@ -10,9 +10,7 @@
     "dev": "electron . --dev",
     "package:win": "electron-builder --win nsis --x64"
   },
-  "dependencies": {
-    "toll-plaza-management-system": "file:.."
-  },
+  "dependencies": {},
   "devDependencies": {
     "electron": "^35.1.5",
     "electron-builder": "^25.1.8"

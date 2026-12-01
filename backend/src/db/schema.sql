@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT')),
     plaza_code TEXT,
+    must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1)),
     status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE', 'LOCKED')),
     failed_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
@@ -47,7 +48,7 @@ CREATE TABLE IF NOT EXISTS vehicles (
     state_code TEXT,
     fastag_id TEXT UNIQUE,
     fastag_balance_paise INTEGER NOT NULL DEFAULT 0 CHECK (fastag_balance_paise >= 0),
-    low_balance_threshold_paise INTEGER NOT NULL DEFAULT 15000,
+    low_balance_threshold_paise INTEGER,
     fastag_status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (fastag_status IN ('ACTIVE', 'BLOCKED', 'INACTIVE', 'UNLINKED')),
     status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'BLOCKED', 'INACTIVE')),
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -177,3 +178,15 @@ CREATE INDEX IF NOT EXISTS idx_tx_status_sim_created ON toll_transactions(paymen
 CREATE INDEX IF NOT EXISTS idx_alerts_read_created ON alerts(is_read, created_at);
 CREATE INDEX IF NOT EXISTS idx_ledger_vehicle_created ON fastag_ledger(vehicle_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);
+
+CREATE TRIGGER IF NOT EXISTS prevent_audit_logs_update
+BEFORE UPDATE ON audit_logs
+BEGIN
+    SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be modified');
+END;
+
+CREATE TRIGGER IF NOT EXISTS prevent_audit_logs_delete
+BEFORE DELETE ON audit_logs
+BEGIN
+    SELECT RAISE(ABORT, 'audit_logs is append-only and cannot be deleted');
+END;

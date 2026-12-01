@@ -522,4 +522,83 @@ describe('Integration & Acceptance Tests: Toll Plaza Management System', () => {
     assert.equal(unkCash.status, 201);
     assert.equal(unkCash.body.data.transaction.is_registered_vehicle, false);
   });
+
+  it('PHASE3-3.4..3.8: Last Admin Protection, Zero Rate Guard, Lane Assignment, Audit Immutability & LOW_BALANCE_THRESHOLD_INR', async () => {
+    const db = getDb();
+
+    // 3.4 Cannot demote or deactivate last active ADMIN
+    const usersRes = await request(app).get('/api/users').set('Authorization', `Bearer ${adminToken}`);
+    const onlyAdmin = usersRes.body.data.items.find((u) => u.role === 'ADMIN');
+    const demoteLast = await request(app)
+      .put(`/api/users/${onlyAdmin.id}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ role: 'TOLL_OPERATOR' });
+    assert.equal(demoteLast.status, 400);
+    assert.equal(demoteLast.body.error.code, 'LAST_ADMIN_PROTECTED');
+
+    // Reject zero-amount rate
+    const zeroRate = await request(app)
+      .post('/api/rates')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ vehicleType: 'BUS', journeyType: 'MONTHLY_PASS', amountInr: 0 });
+    assert.equal(zeroRate.status, 400);
+
+    // 3.5 Operator cannot collect on unassigned lane (L3 is assigned to operator2, not operator1)
+    const lanesRes = await request(app).get('/api/lanes').set('Authorization', `Bearer ${adminToken}`);
+    const lane3 = lanesRes.body.data.find((l) => l.lane_number === 'L3');
+    const unassignedOp = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: lane3.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 100,
+      });
+    assert.equal(unassignedOp.status, 403);
+    assert.equal(unassignedOp.body.error.code, 'LANE_NOT_ASSIGNED');
+
+    // Admin can collect on any OPEN lane
+    const adminAnyLane = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        laneId: lane3.id,
+        registrationNumber: 'WB06CD4567',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 500,
+      });
+    assert.equal(adminAnyLane.status, 201);
+
+    // 3.7 Audit logs append-only triggers block UPDATE and DELETE
+    assert.throws(() => {
+      db.prepare("UPDATE audit_logs SET description = 'tampered' WHERE id = 1").run();
+    });
+    assert.throws(() => {
+      db.prepare('DELETE FROM audit_logs WHERE id = 1').run();
+    });
+
+    // 3.8 LOW_BALANCE_THRESHOLD_INR system setting drives low-balance alert
+    await request(app)
+      .put('/api/system/settings')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ settings: { LOW_BALANCE_THRESHOLD_INR: '1200' } });
+
+    const openLane = lanesRes.body.data.find((l) => l.lane_number === 'L1');
+    const triggerLow = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'FASTAG',
+      });
+    assert.equal(triggerLow.status, 201);
+
+    const alertsRes = await request(app).get('/api/alerts?alertType=LOW_BALANCE').set('Authorization', `Bearer ${adminToken}`);
+    assert.ok(alertsRes.body.data.items.some((a) => a.registration_number === 'WB02AB1234'));
+  });
 });

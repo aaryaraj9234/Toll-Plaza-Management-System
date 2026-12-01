@@ -29,8 +29,8 @@ export default function LanesPage() {
       const lanesRes = await api.get('/lanes');
       setLanes(lanesRes.data.data);
       if (isAdmin) {
-        const usersRes = await api.get('/users?role=TOLL_OPERATOR');
-        setOperators(usersRes.data.data);
+        const usersRes = await api.get('/users?role=TOLL_OPERATOR&limit=100');
+        setOperators(usersRes.data.data.items || []);
       }
     } catch (err) {
       showToast(err.message, 'error');

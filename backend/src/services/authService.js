@@ -27,6 +27,7 @@ function sanitizeUser(user) {
     phone: user.phone,
     role: user.role,
     plazaCode: user.plaza_code || getDefaultPlazaCode(),
+    mustChangePassword: Boolean(user.must_change_password),
     status: user.status,
     lastLoginAt: user.last_login_at,
     createdAt: user.created_at,
@@ -159,7 +160,7 @@ function changePassword(userId, currentPassword, newPassword) {
   }
 
   const hash = bcrypt.hashSync(newPassword, config.bcryptRounds);
-  db.prepare("UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?").run(hash, userId);
+  db.prepare("UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = datetime('now') WHERE id = ?").run(hash, userId);
 
   recordAudit({
     userId: user.id,

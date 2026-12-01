@@ -17,7 +17,7 @@ router.get('/', (req, res, next) => {
 
 router.post('/preview', authorize('ADMIN', 'TOLL_OPERATOR'), (req, res, next) => {
   try {
-    const preview = tollService.calculateTollPreview(req.body);
+    const preview = tollService.calculateTollPreview(req.body, req.user);
     res.json({ success: true, data: preview });
   } catch (err) {
     next(err);

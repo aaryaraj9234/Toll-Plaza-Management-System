@@ -6,7 +6,8 @@ const { getDb, createBackupFile } = require('../db/database');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('../utils/audit');
-const { normalizeRegNumber } = require('../utils/validators');
+const { normalizeRegNumber, validateDateRange } = require('../utils/validators');
+const { istDateExpr } = require('../utils/dateTime');
 
 const router = express.Router();
 
@@ -56,18 +57,47 @@ router.put('/settings', authorize('ADMIN'), (req, res, next) => {
 router.get('/audit-logs', authorize('ADMIN', 'ACCOUNTANT'), (req, res, next) => {
   try {
     const db = getDb();
-    const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 100));
+    const startDate = req.query.startDate ? String(req.query.startDate).trim() : '';
+    const endDate = req.query.endDate ? String(req.query.endDate).trim() : '';
+    validateDateRange(startDate, endDate);
+
+    const pageNum = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const offset = (pageNum - 1) * pageSize;
+
     const action = req.query.action ? String(req.query.action).trim() : '';
-    let query = 'SELECT * FROM audit_logs WHERE 1=1';
+    let where = 'WHERE 1=1';
     const params = [];
     if (action) {
-      query += ' AND action = ?';
+      where += ' AND action = ?';
       params.push(action);
     }
-    query += ' ORDER BY created_at DESC, id DESC LIMIT ?';
-    params.push(limit);
-    const logs = db.prepare(query).all(...params);
-    res.json({ success: true, data: logs });
+    if (startDate) {
+      where += ` AND ${istDateExpr('created_at')} >= date(?)`;
+      params.push(startDate);
+    }
+    if (endDate) {
+      where += ` AND ${istDateExpr('created_at')} <= date(?)`;
+      params.push(endDate);
+    }
+
+    const total = db.prepare(`SELECT COUNT(*) AS cnt FROM audit_logs ${where}`).get(...params).cnt;
+    const items = db
+      .prepare(`SELECT * FROM audit_logs ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .all(...params, pageSize, offset);
+
+    res.json({
+      success: true,
+      data: {
+        items,
+        pagination: {
+          page: pageNum,
+          limit: pageSize,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        },
+      },
+    });
   } catch (err) {
     next(err);
   }

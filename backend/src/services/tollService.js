@@ -24,6 +24,14 @@ function generateUid(prefix) {
   return `${prefix}-${stamp}-${rand}`;
 }
 
+function getSystemLowBalanceThresholdPaise(db) {
+  const row = db
+    .prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'LOW_BALANCE_THRESHOLD_INR'")
+    .get();
+  const parsed = Number(row?.setting_value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 100) : config.lowFastagThresholdPaise;
+}
+
 function getDuplicateWindowMinutes(db) {
   const row = db
     .prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'DUPLICATE_WINDOW_MINUTES'")
@@ -48,7 +56,7 @@ function checkRecentDuplicate(db, registrationNumber, isSimulated, windowMinutes
     .get(registrationNumber, isSimulated ? 1 : 0, `-${windowMinutes} minutes`);
 }
 
-function calculateTollPreview({ laneId, registrationNumber, vehicleType, journeyType = 'SINGLE', paymentMode = 'FASTAG' }) {
+function calculateTollPreview({ laneId, registrationNumber, vehicleType, journeyType = 'SINGLE', paymentMode = 'FASTAG' }, actor = null) {
   const db = getDb();
   const normalizedReg = validateRegNumber(registrationNumber);
   assertEnum(journeyType, JOURNEY_TYPES, 'journeyType');
@@ -81,6 +89,13 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
   if (lane && lane.status !== 'OPEN') {
     canProceed = false;
     warnings.push({ code: 'LANE_NOT_OPEN', message: `Lane ${lane.lane_number} is currently ${lane.status}` });
+  }
+  if (lane && actor?.role === 'TOLL_OPERATOR' && lane.assigned_operator_id !== actor.id) {
+    canProceed = false;
+    warnings.push({
+      code: 'LANE_NOT_ASSIGNED',
+      message: `You are not assigned to ${lane.lane_number}`,
+    });
   }
   if (vehicle && vehicle.status === 'BLOCKED') {
     canProceed = false;
@@ -221,6 +236,13 @@ function processToll(payload, actor) {
       400,
       `Cannot process toll on ${lane.lane_number}: lane is currently ${lane.status}`,
       'LANE_NOT_OPEN'
+    );
+  }
+  if (!isSimulated && actor?.role === 'TOLL_OPERATOR' && lane.assigned_operator_id !== actor.id) {
+    throw new AppError(
+      403,
+      `You are not assigned to ${lane.lane_number}. Select an assigned lane or ask an Administrator.`,
+      'LANE_NOT_ASSIGNED'
     );
   }
 
@@ -439,7 +461,12 @@ function processToll(payload, actor) {
           actor?.id || null
         );
 
-      if (after <= freshVehicle.low_balance_threshold_paise) {
+      const lowBalanceThresholdPaise =
+        freshVehicle.low_balance_threshold_paise != null
+          ? freshVehicle.low_balance_threshold_paise
+          : getSystemLowBalanceThresholdPaise(txDb);
+
+      if (after <= lowBalanceThresholdPaise) {
         lowBalanceAlertPayload = {
           alertType: 'LOW_BALANCE',
           severity: 'INFO',
