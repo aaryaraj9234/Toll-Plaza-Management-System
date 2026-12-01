@@ -17,6 +17,7 @@ export default function UsersPage() {
     fullName: '',
     email: '',
     phone: '',
+    plazaCode: '',
     role: 'TOLL_OPERATOR',
     status: 'ACTIVE',
     password: '',
@@ -42,6 +43,7 @@ export default function UsersPage() {
       fullName: '',
       email: '',
       phone: '',
+      plazaCode: '',
       role: 'TOLL_OPERATOR',
       status: 'ACTIVE',
       password: '',
@@ -56,6 +58,7 @@ export default function UsersPage() {
       fullName: u.fullName,
       email: u.email,
       phone: u.phone || '',
+      plazaCode: u.plazaCode || '',
       role: u.role,
       status: u.status === 'LOCKED' ? 'ACTIVE' : u.status,
       password: '',
@@ -107,6 +110,7 @@ export default function UsersPage() {
               <th className="py-3 px-4">Username</th>
               <th className="py-3 px-4">Full Name</th>
               <th className="py-3 px-4">Email</th>
+              <th className="py-3 px-4">Plaza Code</th>
               <th className="py-3 px-4">Role</th>
               <th className="py-3 px-4">Status</th>
               <th className="py-3 px-4">Last Login</th>
@@ -119,6 +123,7 @@ export default function UsersPage() {
                 <td className="py-3 px-4 font-mono font-semibold">{u.username}</td>
                 <td className="py-3 px-4 font-medium">{u.fullName}</td>
                 <td className="py-3 px-4 text-slate-500">{u.email}</td>
+                <td className="py-3 px-4 font-mono text-xs">{u.plazaCode || 'NH19-DK-01'}</td>
                 <td className="py-3 px-4"><StatusBadge value="FASTAG" label={ROLE_LABELS[u.role] || u.role} /></td>
                 <td className="py-3 px-4"><StatusBadge value={u.status} /></td>
                 <td className="py-3 px-4 text-xs text-slate-400">{formatDateTime(u.lastLoginAt)}</td>
@@ -181,6 +186,26 @@ export default function UsersPage() {
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Plaza Code</label>
+              <input
+                value={form.plazaCode}
+                onChange={(e) => setForm({ ...form, plazaCode: e.target.value.toUpperCase() })}
+                placeholder="NH19-DK-01"
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm uppercase font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Phone</label>
+              <input
+                value={form.phone}
+                onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
               />
             </div>

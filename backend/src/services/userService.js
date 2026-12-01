@@ -33,6 +33,7 @@ function createUser(payload, actor) {
   const email = validateEmail(payload.email || '');
   const phone = payload.phone ? String(payload.phone).trim() : null;
   const role = assertEnum(payload.role, USER_ROLES, 'role');
+  const plazaCode = payload.plazaCode ? String(payload.plazaCode).trim().toUpperCase() : null;
 
   if (!username || username.length < 3 || !/^[a-z0-9_.-]+$/.test(username)) {
     throw new AppError(400, 'Username must be at least 3 characters (letters, numbers, _, ., -)', 'INVALID_USERNAME');
@@ -53,10 +54,10 @@ function createUser(payload, actor) {
   const hash = bcrypt.hashSync(payload.password, config.bcryptRounds);
   const info = db
     .prepare(`
-      INSERT INTO users (username, full_name, email, phone, password_hash, role, status)
-      VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
+      INSERT INTO users (username, full_name, email, phone, password_hash, role, plaza_code, status)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE')
     `)
-    .run(username, fullName, email, phone, hash, role);
+    .run(username, fullName, email, phone, hash, role, plazaCode);
 
   const created = db.prepare('SELECT * FROM users WHERE id = ?').get(info.lastInsertRowid);
   recordAudit({
@@ -80,6 +81,9 @@ function updateUser(id, payload, actor) {
   const email = payload.email !== undefined ? validateEmail(payload.email) : existing.email;
   const phone = payload.phone !== undefined ? (payload.phone ? String(payload.phone).trim() : null) : existing.phone;
   const role = payload.role !== undefined ? assertEnum(payload.role, USER_ROLES, 'role') : existing.role;
+  const plazaCode = payload.plazaCode !== undefined
+    ? (payload.plazaCode ? String(payload.plazaCode).trim().toUpperCase() : null)
+    : existing.plaza_code;
   const status = payload.status !== undefined
     ? assertEnum(payload.status, ['ACTIVE', 'INACTIVE'], 'status')
     : existing.status;
@@ -97,12 +101,12 @@ function updateUser(id, payload, actor) {
 
   db.prepare(`
     UPDATE users
-    SET full_name = ?, email = ?, phone = ?, role = ?, status = ?,
+    SET full_name = ?, email = ?, phone = ?, role = ?, plaza_code = ?, status = ?,
         failed_attempts = CASE WHEN ? = 'ACTIVE' THEN 0 ELSE failed_attempts END,
         locked_until = CASE WHEN ? = 'ACTIVE' THEN NULL ELSE locked_until END,
         password_hash = ?, updated_at = datetime('now')
     WHERE id = ?
-  `).run(fullName, email, phone, role, status, status, status, passwordHash, id);
+  `).run(fullName, email, phone, role, plazaCode, status, status, status, passwordHash, id);
 
   const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
   recordAudit({

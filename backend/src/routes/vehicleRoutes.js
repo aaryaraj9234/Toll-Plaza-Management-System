@@ -78,4 +78,22 @@ router.post('/:id/recharge', authorize('ADMIN'), (req, res, next) => {
   }
 });
 
+router.post('/:id/approve', authorize('ADMIN'), (req, res, next) => {
+  try {
+    const updated = vehicleService.approvePendingVehicle(Number(req.params.id), req.user);
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/reject', authorize('ADMIN'), (req, res, next) => {
+  try {
+    const result = vehicleService.rejectPendingVehicle(Number(req.params.id), req.user);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

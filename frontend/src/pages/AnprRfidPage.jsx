@@ -21,6 +21,11 @@ export default function AnprRfidPage() {
   const [imagePreview, setImagePreview] = useState('');
   const [anprResult, setAnprResult] = useState(null);
   const [manualPlate, setManualPlate] = useState('');
+  const [anprVehicleType, setAnprVehicleType] = useState('');
+  const [anprPaymentMode, setAnprPaymentMode] = useState('');
+  const [anprCashInr, setAnprCashInr] = useState('');
+  const [anprUpiId, setAnprUpiId] = useState('');
+  const [anprCardLast4, setAnprCardLast4] = useState('');
 
   useEffect(() => {
     api.get('/lanes').then((res) => {
@@ -69,6 +74,13 @@ export default function AnprRfidPage() {
       const data = res.data.data;
       setAnprResult(data);
       setManualPlate(data.registrationNumber || '');
+      if (data.vehicle) {
+        setAnprVehicleType(data.vehicle.vehicle_type);
+        setAnprPaymentMode(data.vehicle.fastag_status === 'ACTIVE' ? 'FASTAG' : '');
+      } else {
+        setAnprVehicleType('');
+        setAnprPaymentMode('');
+      }
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -79,13 +91,24 @@ export default function AnprRfidPage() {
       showToast('Enter or confirm registration number first', 'warning');
       return;
     }
+    if (!anprVehicleType) {
+      showToast('Please explicitly confirm the Vehicle Category before billing', 'warning');
+      return;
+    }
+    if (!anprPaymentMode) {
+      showToast('Please select a Payment Mode before billing', 'warning');
+      return;
+    }
     try {
       const res = await api.post('/transactions', {
         laneId: Number(laneId),
         registrationNumber: manualPlate.trim().toUpperCase(),
-        vehicleType: anprResult?.vehicle?.vehicle_type || 'CAR_JEEP_VAN',
+        vehicleType: anprVehicleType,
         journeyType: 'SINGLE',
-        paymentMode: anprResult?.vehicle?.fastag_status === 'ACTIVE' ? 'FASTAG' : 'CASH',
+        paymentMode: anprPaymentMode,
+        ...(anprPaymentMode === 'CASH' ? { cashCollectedInr: anprCashInr } : {}),
+        ...(anprPaymentMode === 'UPI' ? { upiId: anprUpiId } : {}),
+        ...(anprPaymentMode === 'CARD' ? { cardLast4: anprCardLast4 } : {}),
         idempotencyKey: `ANPR-${Date.now()}-${manualPlate}`,
       });
       setReceiptTx(res.data.data.transaction);
@@ -223,22 +246,82 @@ export default function AnprRfidPage() {
             </div>
           )}
 
-          <div className="space-y-2">
-            <label className="block text-xs font-semibold">Verified / Manual Registration Number</label>
-            <div className="flex gap-2">
+          <div className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Verified / Manual Registration Number</label>
               <input
                 value={manualPlate}
                 onChange={(e) => setManualPlate(e.target.value.toUpperCase())}
                 placeholder="WB02AB1234"
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold uppercase"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold uppercase"
               />
-              <button
-                onClick={handleAnprVerifyAndBill}
-                className="px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold"
-              >
-                Bill Vehicle
-              </button>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold mb-1">Confirm Vehicle Category *</label>
+                <select
+                  value={anprVehicleType}
+                  onChange={(e) => setAnprVehicleType(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                >
+                  <option value="">-- Select Category --</option>
+                  {Object.entries(VEHICLE_TYPE_LABELS).map(([k, lbl]) => (
+                    <option key={k} value={k}>{lbl}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold mb-1">Confirm Payment Mode *</label>
+                <select
+                  value={anprPaymentMode}
+                  onChange={(e) => setAnprPaymentMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                >
+                  <option value="">-- Select Mode --</option>
+                  {anprResult?.vehicle?.fastag_status === 'ACTIVE' && <option value="FASTAG">FASTag</option>}
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                </select>
+              </div>
+            </div>
+
+            {anprPaymentMode === 'CASH' && (
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={anprCashInr}
+                onChange={(e) => setAnprCashInr(e.target.value)}
+                placeholder="Cash Collected (INR)"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+              />
+            )}
+            {anprPaymentMode === 'UPI' && (
+              <input
+                value={anprUpiId}
+                onChange={(e) => setAnprUpiId(e.target.value)}
+                placeholder="Customer UPI ID (e.g. driver@okaxis)"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+              />
+            )}
+            {anprPaymentMode === 'CARD' && (
+              <input
+                maxLength={4}
+                value={anprCardLast4}
+                onChange={(e) => setAnprCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Card Last 4 Digits"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"
+              />
+            )}
+
+            <button
+              onClick={handleAnprVerifyAndBill}
+              className="w-full px-4 py-2.5 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold"
+            >
+              Confirm & Bill Vehicle
+            </button>
           </div>
         </div>
       </div>

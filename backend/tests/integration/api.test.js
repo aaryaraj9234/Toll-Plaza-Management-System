@@ -334,4 +334,192 @@ describe('Integration & Acceptance Tests: Toll Plaza Management System', () => {
       .set('Authorization', `Bearer ${adminToken}`);
     assert.equal(istCurrDay.body.data.items.length, 1);
   });
+
+  it('PHASE2-2.1..2.7: Card/UPI Gateway, Shift Report Scoping, Effective-Dated Rates, Supervisor Override, Driver Self-Reg & Unknown Vehicles', async () => {
+    const db = getDb();
+    const lanesRes = await request(app).get('/api/lanes').set('Authorization', `Bearer ${adminToken}`);
+    const openLane = lanesRes.body.data.find((l) => l.status === 'OPEN');
+
+    // 2.1 Approved UPI & CARD (last-4 only), plus DECLINED & TIMEOUT with no partial tx
+    const upiOk = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'UPI',
+        upiId: 'driver@okaxis',
+      });
+    assert.equal(upiOk.status, 201);
+    assert.ok(upiOk.body.data.transaction.payment_reference.startsWith('PGW-UPI-'));
+
+    const cardOk = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'KA03GH6789',
+        journeyType: 'SINGLE',
+        paymentMode: 'CARD',
+        cardNumber: '4111222233334242',
+      });
+    assert.equal(cardOk.status, 201);
+    assert.ok(cardOk.body.data.transaction.payment_reference.includes('4242'));
+    assert.ok(!cardOk.body.data.transaction.payment_reference.includes('411122223333'));
+
+    const txCountBeforeFail = db.prepare('SELECT COUNT(*) AS cnt FROM toll_transactions').get().cnt;
+
+    const upiDecline = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'DL01EF2345',
+        journeyType: 'SINGLE',
+        paymentMode: 'UPI',
+        upiId: 'decline@okaxis',
+      });
+    assert.equal(upiDecline.status, 402);
+    assert.equal(upiDecline.body.error.code, 'PAYMENT_DECLINED');
+
+    const cardTimeout = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'DL01EF2345',
+        journeyType: 'SINGLE',
+        paymentMode: 'CARD',
+        cardLast4: '9999',
+      });
+    assert.equal(cardTimeout.status, 504);
+    assert.equal(cardTimeout.body.error.code, 'PAYMENT_TIMEOUT');
+
+    const invalidCard = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'DL01EF2345',
+        journeyType: 'SINGLE',
+        paymentMode: 'CARD',
+        cardLast4: '12',
+      });
+    assert.equal(invalidCard.status, 400);
+
+    // No partial transactions saved on gateway failures
+    assert.equal(db.prepare('SELECT COUNT(*) AS cnt FROM toll_transactions').get().cnt, txCountBeforeFail);
+
+    // 2.2 Operator Shift Report & Strict Scoping
+    const opShiftRes = await request(app)
+      .get('/api/reports/shift')
+      .set('Authorization', `Bearer ${operatorToken}`);
+    assert.equal(opShiftRes.status, 200);
+    assert.ok(opShiftRes.body.data.totals.upi_paise >= 9500);
+    assert.ok(opShiftRes.body.data.totals.card_paise >= 15500);
+
+    // Operator cannot query another operator's data by passing ?operatorId=1
+    const opSummarySpoof = await request(app)
+      .get('/api/reports/summary?operatorId=1')
+      .set('Authorization', `Bearer ${operatorToken}`);
+    assert.equal(opSummarySpoof.status, 200);
+    assert.equal(opSummarySpoof.body.data.scope, 'OPERATOR_SHIFT');
+    assert.equal(opSummarySpoof.body.data.operatorReport.length, 0);
+
+    // 2.3 Effective-dated rate scheduling
+    const futureRateRes = await request(app)
+      .post('/api/rates')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ vehicleType: 'CAR_JEEP_VAN', journeyType: 'SINGLE', amountInr: 199, effectiveDate: '2099-01-01' });
+    assert.equal(futureRateRes.status, 201);
+
+    const previewToday = await request(app)
+      .post('/api/transactions/preview')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ laneId: openLane.id, registrationNumber: 'WB02AB1234', journeyType: 'SINGLE', paymentMode: 'CASH' });
+    assert.equal(previewToday.body.data.amountPaise, 9500);
+
+    // 2.4 Supervisor override for 5-min duplicate
+    const badSup = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 100,
+        forceDuplicateOverride: true,
+        supervisorUsername: 'operator1',
+        supervisorPassword: 'Operator@123',
+      });
+    assert.equal(badSup.status, 403);
+    assert.equal(badSup.body.error.code, 'SUPERVISOR_AUTH_REQUIRED');
+
+    const goodSup = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 100,
+        forceDuplicateOverride: true,
+        supervisorUsername: 'admin',
+        supervisorPassword: process.env.BOOTSTRAP_ADMIN_PASSWORD || 'Admin@12345',
+      });
+    assert.equal(goodSup.status, 201);
+    const overrideLog = db.prepare("SELECT * FROM audit_logs WHERE action = 'DUPLICATE_OVERRIDE'").get();
+    assert.ok(overrideLog);
+
+    // 2.6 Public Driver Self-Registration & Admin Approval
+    const pubReg = await request(app)
+      .post('/api/public/register-vehicle')
+      .send({
+        registrationNumber: 'MH14DR1234',
+        vehicleType: 'CAR_JEEP_VAN',
+        ownerName: 'Public Driver',
+        ownerPhone: '+91-9900011223',
+        fastagId: 'FTAG-PUB-1234',
+      });
+    assert.equal(pubReg.status, 201);
+    assert.equal(pubReg.body.data.vehicle.status, 'INACTIVE');
+    assert.equal(pubReg.body.data.vehicle.fastag_balance_paise, 0);
+    assert.ok(pubReg.body.data.confirmationNumber.startsWith('DRV-REG-'));
+
+    const approveRes = await request(app)
+      .post(`/api/vehicles/${pubReg.body.data.vehicle.id}/approve`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.body.data.status, 'ACTIVE');
+
+    // 2.7 Unknown vehicles: FASTag rejected, missing vehicleType rejected, Cash allowed with explicit type
+    const unkFastag = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'RJ14UN9999',
+        vehicleType: 'CAR_JEEP_VAN',
+        journeyType: 'SINGLE',
+        paymentMode: 'FASTAG',
+      });
+    assert.equal(unkFastag.status, 400);
+
+    const unkCash = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'RJ14UN9999',
+        vehicleType: 'BUS',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 400,
+      });
+    assert.equal(unkCash.status, 201);
+    assert.equal(unkCash.body.data.transaction.is_registered_vehicle, false);
+  });
 });

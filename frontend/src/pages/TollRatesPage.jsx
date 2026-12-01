@@ -140,7 +140,7 @@ export default function TollRatesPage() {
                 <td className="py-3 px-4 font-bold text-navy-700 dark:text-blue-400">{formatINR(r.amount_paise)}</td>
                 <td className="py-3 px-4">{r.effective_date}</td>
                 <td className="py-3 px-4">
-                  <StatusBadge value={r.is_active === 1 ? 'ACTIVE' : 'INACTIVE'} />
+                  <StatusBadge value={r.lifecycle_status || (r.is_active === 1 ? 'ACTIVE' : 'EXPIRED')} />
                 </td>
                 <td className="py-3 px-4 text-xs text-slate-500">{r.notes || '—'}</td>
                 {isAdmin && (

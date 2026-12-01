@@ -350,6 +350,108 @@ function rechargeFastag(id, amountInr, description, actor) {
   return updated;
 }
 
+function registerVehiclePublic(payload) {
+  const registrationNumber = validateRegNumber(payload.registrationNumber);
+  const vehicleType = assertEnum(payload.vehicleType, VEHICLE_TYPES, 'vehicleType');
+  const ownerName = String(payload.ownerName || '').trim();
+  if (!ownerName) throw new AppError(400, 'Owner name is required', 'INVALID_OWNER_NAME');
+  const ownerPhone = payload.ownerPhone ? String(payload.ownerPhone).trim() : null;
+  if (!ownerPhone) throw new AppError(400, 'Owner phone number is required', 'INVALID_OWNER_PHONE');
+  const vehicleModel = payload.vehicleModel ? String(payload.vehicleModel).trim() : null;
+  const stateCode = payload.stateCode
+    ? String(payload.stateCode).trim().toUpperCase().slice(0, 4)
+    : registrationNumber.slice(0, 2);
+  const fastagId = payload.fastagId ? String(payload.fastagId).trim().toUpperCase() : null;
+
+  const db = getDb();
+  const dupReg = db.prepare('SELECT id FROM vehicles WHERE registration_number = ?').get(registrationNumber);
+  if (dupReg) {
+    throw new AppError(409, `Vehicle ${registrationNumber} is already registered`, 'DUPLICATE_VEHICLE');
+  }
+  if (fastagId) {
+    const dupTag = db.prepare('SELECT id FROM vehicles WHERE UPPER(fastag_id) = ?').get(fastagId);
+    if (dupTag) {
+      throw new AppError(409, `FASTag ID ${fastagId} is already linked to another vehicle`, 'DUPLICATE_FASTAG');
+    }
+  }
+
+  const info = db
+    .prepare(`
+      INSERT INTO vehicles (
+        registration_number, vehicle_type, owner_name, owner_phone, vehicle_model, state_code,
+        fastag_id, fastag_balance_paise, fastag_status, status
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'INACTIVE')
+    `)
+    .run(
+      registrationNumber,
+      vehicleType,
+      ownerName,
+      ownerPhone,
+      vehicleModel,
+      stateCode,
+      fastagId,
+      fastagId ? 'INACTIVE' : 'UNLINKED'
+    );
+
+  const created = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(info.lastInsertRowid);
+  const confirmationNumber = `DRV-REG-${String(created.id).padStart(5, '0')}`;
+
+  recordAudit({
+    username: 'DRIVER_PUBLIC',
+    action: 'DRIVER_SELF_REGISTERED',
+    entityType: 'VEHICLE',
+    entityId: created.id,
+    description: `Driver self-registered ${created.registration_number} (${confirmationNumber}, pending approval)`,
+  });
+
+  return { vehicle: created, confirmationNumber };
+}
+
+function approvePendingVehicle(id, actor) {
+  const db = getDb();
+  const existing = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(id);
+  if (!existing) throw new AppError(404, 'Vehicle not found', 'VEHICLE_NOT_FOUND');
+
+  const nextFastagStatus = existing.fastag_id ? 'ACTIVE' : 'UNLINKED';
+  db.prepare(`
+    UPDATE vehicles
+    SET status = 'ACTIVE', fastag_status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(nextFastagStatus, id);
+
+  const updated = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(id);
+  recordAudit({
+    userId: actor.id,
+    username: actor.username,
+    action: 'VEHICLE_APPROVED',
+    entityType: 'VEHICLE',
+    entityId: id,
+    description: `Approved pending registration for ${updated.registration_number}`,
+  });
+  return updated;
+}
+
+function rejectPendingVehicle(id, actor) {
+  const db = getDb();
+  const existing = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(id);
+  if (!existing) throw new AppError(404, 'Vehicle not found', 'VEHICLE_NOT_FOUND');
+  const txCount = db.prepare('SELECT COUNT(*) AS cnt FROM toll_transactions WHERE vehicle_id = ?').get(id).cnt;
+  if (txCount > 0) {
+    throw new AppError(400, 'Cannot reject vehicle with existing transactions', 'VEHICLE_HAS_TRANSACTIONS');
+  }
+  db.prepare('DELETE FROM vehicles WHERE id = ?').run(id);
+  recordAudit({
+    userId: actor.id,
+    username: actor.username,
+    action: 'VEHICLE_REJECTED',
+    entityType: 'VEHICLE',
+    entityId: id,
+    description: `Rejected and removed pending registration ${existing.registration_number}`,
+  });
+  return { message: `Pending registration ${existing.registration_number} rejected and removed.` };
+}
+
 module.exports = {
   listVehicles,
   getVehicleById,
@@ -359,4 +461,7 @@ module.exports = {
   updateVehicle,
   deleteVehicle,
   rechargeFastag,
+  registerVehiclePublic,
+  approvePendingVehicle,
+  rejectPendingVehicle,
 };

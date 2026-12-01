@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const config = require('../config/env');
 const { getDb, withTransaction } = require('../db/database');
 const { AppError } = require('../utils/errors');
@@ -13,6 +14,8 @@ const {
 const { istDateExpr } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 const { createAlert } = require('./alertService');
+const { getActiveRate } = require('./rateService');
+const { requestPayment } = require('./paymentGatewayService');
 const { broadcastEvent } = require('../utils/websocket');
 
 function generateUid(prefix) {
@@ -59,9 +62,7 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
     ? vehicle.vehicle_type
     : assertEnum(vehicleType, VEHICLE_TYPES, 'vehicleType');
 
-  const rate = db
-    .prepare('SELECT * FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1 LIMIT 1')
-    .get(effectiveVehicleType, journeyType);
+  const rate = getActiveRate(effectiveVehicleType, journeyType);
 
   if (!rate) {
     throw new AppError(
@@ -96,7 +97,10 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
     });
   }
   if (paymentMode === 'FASTAG') {
-    if (!vehicle || !vehicle.fastag_id || vehicle.fastag_status !== 'ACTIVE') {
+    if (!vehicle) {
+      canProceed = false;
+      warnings.push({ code: 'FASTAG_NOT_ACTIVE', message: 'Unregistered vehicles cannot use FASTag; select CASH, UPI, or CARD' });
+    } else if (!vehicle.fastag_id || vehicle.fastag_status !== 'ACTIVE') {
       canProceed = false;
       warnings.push({ code: 'FASTAG_NOT_ACTIVE', message: 'Vehicle does not have an active linked FASTag account' });
     } else if (vehicle.fastag_balance_paise < rate.amount_paise) {
@@ -111,6 +115,7 @@ function calculateTollPreview({ laneId, registrationNumber, vehicleType, journey
   return {
     registrationNumber: normalizedReg,
     vehicle,
+    isRegisteredVehicle: Boolean(vehicle),
     effectiveVehicleType,
     journeyType,
     paymentMode,
@@ -133,6 +138,7 @@ function getTransactionDetails(id) {
         l.lane_type,
         u.username AS operator_username,
         u.full_name AS operator_name,
+        u.plaza_code AS operator_plaza_code,
         v.owner_name,
         v.fastag_id,
         v.fastag_balance_paise,
@@ -157,7 +163,38 @@ function getTransactionDetails(id) {
     plazaInfo[row.setting_key] = row.setting_value;
   }
 
-  return { ...tx, plazaInfo };
+  return {
+    ...tx,
+    is_registered_vehicle: Boolean(tx.vehicle_id),
+    plaza_code: tx.operator_plaza_code || plazaInfo.PLAZA_CODE || 'NH19-DK-01',
+    plazaInfo,
+  };
+}
+
+function verifySupervisorApproval(db, supervisorUsername, supervisorPassword) {
+  const uname = String(supervisorUsername || '').trim().toLowerCase();
+  const pwd = String(supervisorPassword || '');
+  if (!uname || !pwd) {
+    throw new AppError(
+      403,
+      'Supervisor username and password are required to override a duplicate toll warning',
+      'SUPERVISOR_AUTH_REQUIRED'
+    );
+  }
+  const sup = db
+    .prepare('SELECT * FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?')
+    .get(uname, uname);
+  if (!sup || sup.status !== 'ACTIVE' || !['ADMIN', 'ACCOUNTANT'].includes(sup.role)) {
+    throw new AppError(
+      403,
+      'Supervisor approval denied: an active ADMIN or ACCOUNTANT must approve duplicate overrides',
+      'SUPERVISOR_AUTH_REQUIRED'
+    );
+  }
+  if (!bcrypt.compareSync(pwd, sup.password_hash)) {
+    throw new AppError(403, 'Invalid supervisor password for duplicate override', 'SUPERVISOR_AUTH_REQUIRED');
+  }
+  return sup;
 }
 
 function processToll(payload, actor) {
@@ -227,9 +264,7 @@ function processToll(payload, actor) {
     ? vehicle.vehicle_type
     : assertEnum(payload.vehicleType, VEHICLE_TYPES, 'vehicleType');
 
-  const rate = db
-    .prepare('SELECT * FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1 LIMIT 1')
-    .get(effectiveVehicleType, journeyType);
+  const rate = getActiveRate(effectiveVehicleType, journeyType);
 
   if (!rate) {
     throw new AppError(
@@ -239,32 +274,43 @@ function processToll(payload, actor) {
     );
   }
 
-  // SRS 3.2.6: Alert when same vehicle is charged more than once within 5 minutes
+  // SRS 3.2.6 / FR-7: Alert when same vehicle is charged more than once within 5 minutes
   const windowMinutes = getDuplicateWindowMinutes(db);
   const recentDuplicate = checkRecentDuplicate(db, registrationNumber, isSimulated, windowMinutes);
-  if (recentDuplicate && !payload.forceDuplicateOverride) {
-    const alert = createAlert({
-      alertType: 'DUPLICATE_TRANSACTION',
-      severity: 'WARNING',
-      registrationNumber,
-      laneId: lane.id,
-      vehicleId: vehicle?.id || null,
-      isSimulated,
-      message: `Duplicate charge prevented for ${registrationNumber} at ${lane.lane_number} (charged within ${windowMinutes} mins on ${recentDuplicate.receipt_number})`,
-    });
-    throw new AppError(
-      409,
-      `Duplicate charge alert: ${registrationNumber} was already charged within the last ${windowMinutes} minutes (Receipt ${recentDuplicate.receipt_number}).`,
-      'DUPLICATE_TOLL_WARNING',
-      { alert, previousTransaction: recentDuplicate }
-    );
+  let approvedSupervisor = null;
+  if (recentDuplicate) {
+    if (!payload.forceDuplicateOverride) {
+      const alert = createAlert({
+        alertType: 'DUPLICATE_TRANSACTION',
+        severity: 'WARNING',
+        registrationNumber,
+        laneId: lane.id,
+        vehicleId: vehicle?.id || null,
+        isSimulated,
+        message: `Duplicate charge prevented for ${registrationNumber} at ${lane.lane_number} (charged within ${windowMinutes} mins on ${recentDuplicate.receipt_number})`,
+      });
+      throw new AppError(
+        409,
+        `Duplicate charge alert: ${registrationNumber} was already charged within the last ${windowMinutes} minutes (Receipt ${recentDuplicate.receipt_number}).`,
+        'DUPLICATE_TOLL_WARNING',
+        { alert, previousTransaction: recentDuplicate }
+      );
+    }
+    approvedSupervisor = verifySupervisorApproval(db, payload.supervisorUsername, payload.supervisorPassword);
   }
 
   if (paymentMode === 'FASTAG') {
-    if (!vehicle || !vehicle.fastag_id || vehicle.fastag_status !== 'ACTIVE') {
+    if (!vehicle) {
       throw new AppError(
         400,
-        `Vehicle ${registrationNumber} does not have an active FASTag account. Use Cash/UPI or register FASTag.`,
+        `Vehicle ${registrationNumber} is unregistered and cannot pay via FASTag. Use CASH, UPI, or CARD.`,
+        'FASTAG_NOT_ACTIVE'
+      );
+    }
+    if (!vehicle.fastag_id || vehicle.fastag_status !== 'ACTIVE') {
+      throw new AppError(
+        400,
+        `Vehicle ${registrationNumber} does not have an active FASTag account. Use CASH, UPI, or CARD.`,
         'FASTAG_NOT_ACTIVE'
       );
     }
@@ -280,7 +326,7 @@ function processToll(payload, actor) {
       });
       throw new AppError(
         402,
-        `Insufficient FASTag balance (Available: INR ${(vehicle.fastag_balance_paise / 100).toFixed(2)}, Required: INR ${(rate.amount_paise / 100).toFixed(2)}). Collect Cash/UPI or recharge FASTag.`,
+        `Insufficient FASTag balance (Available: INR ${(vehicle.fastag_balance_paise / 100).toFixed(2)}, Required: INR ${(rate.amount_paise / 100).toFixed(2)}). Collect CASH/UPI/CARD or recharge FASTag.`,
         'INSUFFICIENT_FASTAG_BALANCE',
         { alert, availablePaise: vehicle.fastag_balance_paise, requiredPaise: rate.amount_paise }
       );
@@ -289,6 +335,38 @@ function processToll(payload, actor) {
 
   const transactionUid = generateUid(isSimulated ? 'SIMTXN' : 'TXN');
   const receiptNumber = generateUid(isSimulated ? 'SIMRCP' : 'RCP');
+
+  let paymentReference = null;
+  if (paymentMode === 'UPI' || paymentMode === 'CARD') {
+    const gatewayRes = requestPayment({
+      mode: paymentMode,
+      amountPaise: rate.amount_paise,
+      reference: transactionUid,
+      cardLast4: payload.cardLast4 ?? (isSimulated ? '4242' : undefined),
+      cardNumber: payload.cardNumber,
+      upiId: payload.upiId ?? (isSimulated ? 'simdriver@oksbi' : undefined),
+      failureProbability: Number(payload.gatewayFailureProbability || 0),
+    });
+
+    if (gatewayRes.status !== 'APPROVED') {
+      const alert = createAlert({
+        alertType: 'PAYMENT_FAILED',
+        severity: 'WARNING',
+        registrationNumber,
+        laneId: lane.id,
+        vehicleId: vehicle?.id || null,
+        isSimulated,
+        message: `${paymentMode} payment ${gatewayRes.status} for ${registrationNumber} at ${lane.lane_number}: ${gatewayRes.reason}`,
+      });
+      throw new AppError(
+        gatewayRes.status === 'TIMEOUT' ? 504 : 402,
+        gatewayRes.reason || `${paymentMode} payment ${gatewayRes.status}`,
+        gatewayRes.status === 'TIMEOUT' ? 'PAYMENT_TIMEOUT' : 'PAYMENT_DECLINED',
+        { alert, gatewayStatus: gatewayRes.status }
+      );
+    }
+    paymentReference = gatewayRes.paymentReference;
+  }
 
   let cashCollectedPaise = null;
   let changeDuePaise = null;
@@ -379,10 +457,10 @@ function processToll(payload, actor) {
         INSERT INTO toll_transactions (
           transaction_uid, receipt_number, lane_id, vehicle_id, rate_id, operator_id,
           registration_number, vehicle_type, journey_type, base_amount_paise, discount_paise,
-          final_amount_paise, cash_collected_paise, change_due_paise, payment_mode, payment_status,
-          idempotency_key, is_simulated, notes
+          final_amount_paise, cash_collected_paise, change_due_paise, payment_mode, payment_reference,
+          payment_status, idempotency_key, is_simulated, notes
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
       `)
       .run(
         transactionUid,
@@ -399,6 +477,7 @@ function processToll(payload, actor) {
         cashCollectedPaise,
         changeDuePaise,
         paymentMode,
+        paymentReference,
         idempotencyKey,
         isSimulated ? 1 : 0,
         payload.notes ? String(payload.notes).trim() : null
@@ -414,6 +493,17 @@ function processToll(payload, actor) {
   const transaction = getTransactionDetails(createdId);
 
   if (!isSimulated) {
+    if (approvedSupervisor) {
+      recordAudit({
+        userId: approvedSupervisor.id,
+        username: approvedSupervisor.username,
+        action: 'DUPLICATE_OVERRIDE',
+        entityType: 'TOLL_TRANSACTION',
+        entityId: transaction.id,
+        description: `Supervisor ${approvedSupervisor.username} (${approvedSupervisor.role}) approved 5-min duplicate override for ${registrationNumber} collected by ${actor?.username || 'SYSTEM'}`,
+        metadata: { receiptNumber, operator: actor?.username },
+      });
+    }
     recordAudit({
       userId: actor?.id || null,
       username: actor?.username || 'SYSTEM',
@@ -421,7 +511,7 @@ function processToll(payload, actor) {
       entityType: 'TOLL_TRANSACTION',
       entityId: transaction.id,
       description: `Collected INR ${(transaction.final_amount_paise / 100).toFixed(2)} via ${paymentMode} for ${registrationNumber} at ${lane.lane_number}`,
-      metadata: { transactionUid, receiptNumber },
+      metadata: { transactionUid, receiptNumber, paymentReference },
     });
   }
 

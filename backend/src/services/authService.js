@@ -6,6 +6,17 @@ const { AppError } = require('../utils/errors');
 const { validatePasswordStrength } = require('../utils/validators');
 const { recordAudit } = require('../utils/audit');
 
+function getDefaultPlazaCode() {
+  try {
+    const row = getDb()
+      .prepare("SELECT setting_value FROM system_settings WHERE setting_key = 'PLAZA_CODE'")
+      .get();
+    return row?.setting_value || 'NH19-DK-01';
+  } catch {
+    return 'NH19-DK-01';
+  }
+}
+
 function sanitizeUser(user) {
   if (!user) return null;
   return {
@@ -15,6 +26,7 @@ function sanitizeUser(user) {
     email: user.email,
     phone: user.phone,
     role: user.role,
+    plazaCode: user.plaza_code || getDefaultPlazaCode(),
     status: user.status,
     lastLoginAt: user.last_login_at,
     createdAt: user.created_at,

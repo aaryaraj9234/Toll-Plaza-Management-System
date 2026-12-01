@@ -18,6 +18,7 @@ export const PAYMENT_MODE_LABELS = {
   FASTAG: 'FASTag',
   CASH: 'Cash',
   UPI: 'UPI',
+  CARD: 'Card',
 };
 
 export const ROLE_LABELS = {
@@ -32,5 +33,6 @@ export const ALERT_TYPE_LABELS = {
   DUPLICATE_TRANSACTION: 'Duplicate Charge (< 5 Min)',
   LOW_BALANCE: 'Low FASTag Balance',
   LANE_STATUS: 'Lane Status Change',
+  PAYMENT_FAILED: 'Payment Failed / Gateway Error',
   SYSTEM: 'System Alert',
 };

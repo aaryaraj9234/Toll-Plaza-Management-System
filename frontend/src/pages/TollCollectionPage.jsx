@@ -4,7 +4,6 @@ import {
   CreditCard,
   AlertTriangle,
   ShieldAlert,
-  CheckCircle2,
   DoorOpen,
   Wallet,
 } from 'lucide-react';
@@ -22,18 +21,22 @@ export default function TollCollectionPage() {
   const [sampleVehicles, setSampleVehicles] = useState([]);
   const [laneId, setLaneId] = useState('');
   const [regNumber, setRegNumber] = useState('');
-  const [vehicleType, setVehicleType] = useState('CAR_JEEP_VAN');
+  const [vehicleType, setVehicleType] = useState('');
   const [journeyType, setJourneyType] = useState('SINGLE');
   const [paymentMode, setPaymentMode] = useState('FASTAG');
   const [cashCollectedInr, setCashCollectedInr] = useState('');
+  const [upiId, setUpiId] = useState('');
+  const [cardLast4, setCardLast4] = useState('');
   const [notes, setNotes] = useState('');
 
   const [preview, setPreview] = useState(null);
   const [previewError, setPreviewError] = useState('');
+  const [duplicateWarning, setDuplicateWarning] = useState(false);
+  const [supervisorUsername, setSupervisorUsername] = useState('');
+  const [supervisorPassword, setSupervisorPassword] = useState('');
   const [processing, setProcessing] = useState(false);
   const [barrierOpen, setBarrierOpen] = useState(false);
   const [receiptTx, setReceiptTx] = useState(null);
-  const [forceOverride, setForceOverride] = useState(false);
 
   useEffect(() => {
     const loadInitial = async () => {
@@ -54,7 +57,7 @@ export default function TollCollectionPage() {
     loadInitial();
   }, [showToast]);
 
-  const handleCalculatePreview = async (overrideReg = null) => {
+  const handleCalculatePreview = async (overrideReg = null, overrideType = null, overrideMode = null) => {
     const reg = normalizeRegInput(overrideReg ?? regNumber);
     if (!reg) {
       setPreview(null);
@@ -62,20 +65,48 @@ export default function TollCollectionPage() {
       return;
     }
     setPreviewError('');
+    const effectiveType = overrideType ?? vehicleType;
+    const effectiveMode = overrideMode ?? paymentMode;
+
     try {
+      // First check if vehicle is registered if no vehicleType was chosen yet
+      let resolvedType = effectiveType;
+      let resolvedMode = effectiveMode;
+      if (!resolvedType) {
+        const lookupRes = await api.get(`/vehicles/lookup?regNumber=${encodeURIComponent(reg)}`);
+        const found = lookupRes.data.data;
+        if (found) {
+          resolvedType = found.vehicle_type;
+          setVehicleType(found.vehicle_type);
+          if (found.fastag_status !== 'ACTIVE' && resolvedMode === 'FASTAG') {
+            resolvedMode = 'CASH';
+            setPaymentMode('CASH');
+          }
+        } else {
+          setPreview(null);
+          if (resolvedMode === 'FASTAG') {
+            setPaymentMode('CASH');
+          }
+          setPreviewError('Unregistered vehicle: please select the Vehicle Category manually and use CASH, UPI, or CARD.');
+          return;
+        }
+      }
+
       const res = await api.post('/transactions/preview', {
         laneId: Number(laneId),
         registrationNumber: reg,
-        vehicleType,
+        vehicleType: resolvedType,
         journeyType,
-        paymentMode,
+        paymentMode: resolvedMode,
       });
       const p = res.data.data;
       setPreview(p);
       if (p.vehicle) {
         setVehicleType(p.vehicle.vehicle_type);
+      } else if (resolvedMode === 'FASTAG') {
+        setPaymentMode('CASH');
       }
-      if (paymentMode === 'CASH' && !cashCollectedInr) {
+      if (resolvedMode === 'CASH' && !cashCollectedInr) {
         setCashCollectedInr(String((p.amountPaise / 100).toFixed(2)));
       }
     } catch (err) {
@@ -85,11 +116,14 @@ export default function TollCollectionPage() {
   };
 
   const handleSelectQuickVehicle = (v) => {
+    const nextMode = v.fastag_status === 'ACTIVE' ? 'FASTAG' : 'CASH';
     setRegNumber(v.registration_number);
     setVehicleType(v.vehicle_type);
-    setPaymentMode(v.fastag_status === 'ACTIVE' ? 'FASTAG' : 'CASH');
-    setForceOverride(false);
-    setTimeout(() => handleCalculatePreview(v.registration_number), 50);
+    setPaymentMode(nextMode);
+    setDuplicateWarning(false);
+    setSupervisorUsername('');
+    setSupervisorPassword('');
+    setTimeout(() => handleCalculatePreview(v.registration_number, v.vehicle_type, nextMode), 50);
   };
 
   const handleCollect = async (e) => {
@@ -97,6 +131,14 @@ export default function TollCollectionPage() {
     const normReg = normalizeRegInput(regNumber);
     if (!normReg) {
       showToast('Vehicle registration number is required', 'warning');
+      return;
+    }
+    if (!preview?.vehicle && !vehicleType) {
+      showToast('Please select a Vehicle Category for this unregistered vehicle', 'warning');
+      return;
+    }
+    if (!preview?.vehicle && paymentMode === 'FASTAG') {
+      showToast('Unregistered vehicles cannot pay via FASTag. Use CASH, UPI, or CARD.', 'warning');
       return;
     }
 
@@ -111,20 +153,28 @@ export default function TollCollectionPage() {
         journeyType,
         paymentMode,
         ...(paymentMode === 'CASH' ? { cashCollectedInr } : {}),
+        ...(paymentMode === 'UPI' ? { upiId } : {}),
+        ...(paymentMode === 'CARD' ? { cardLast4 } : {}),
         notes,
-        forceDuplicateOverride: forceOverride,
+        forceDuplicateOverride: duplicateWarning && Boolean(supervisorUsername && supervisorPassword),
+        ...(duplicateWarning ? { supervisorUsername, supervisorPassword } : {}),
         idempotencyKey,
       });
 
       const tx = res.data.data.transaction;
       setReceiptTx(tx);
       setBarrierOpen(true);
-      setForceOverride(false);
+      setDuplicateWarning(false);
+      setSupervisorUsername('');
+      setSupervisorPassword('');
       showToast(`Toll collected (${formatINR(tx.final_amount_paise)}) — Barrier Opened!`, 'success');
       setTimeout(() => setBarrierOpen(false), 4000);
-      await handleCalculatePreview(normReg);
+      await handleCalculatePreview(normReg, tx.vehicle_type, paymentMode);
     } catch (err) {
       setPreviewError(err.message);
+      if (err.code === 'DUPLICATE_TOLL_WARNING') {
+        setDuplicateWarning(true);
+      }
       showToast(err.message, err.code === 'VEHICLE_BLOCKED' ? 'error' : 'warning', 6000);
     } finally {
       setProcessing(false);
@@ -144,7 +194,7 @@ export default function TollCollectionPage() {
                 Toll Booth Collection Terminal
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Automatic rate calculation, FASTag deduction, duplicate & blocked-vehicle checks
+                Automatic rate calculation, Cash / FASTag / UPI / Card checkout, duplicate & blocked-vehicle checks
               </p>
             </div>
             <div
@@ -189,7 +239,11 @@ export default function TollCollectionPage() {
                     value={regNumber}
                     onChange={(e) => {
                       setRegNumber(e.target.value.toUpperCase());
-                      setForceOverride(false);
+                      setVehicleType('');
+                      setPreview(null);
+                      setDuplicateWarning(false);
+                      setSupervisorUsername('');
+                      setSupervisorPassword('');
                     }}
                     placeholder="e.g. WB02AB1234"
                     className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold uppercase tracking-wider"
@@ -215,6 +269,7 @@ export default function TollCollectionPage() {
                   onChange={(e) => setVehicleType(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm disabled:opacity-70"
                 >
+                  <option value="">-- Select Category --</option>
                   {Object.entries(VEHICLE_TYPE_LABELS).map(([val, label]) => (
                     <option key={val} value={val}>
                       {label}
@@ -240,13 +295,14 @@ export default function TollCollectionPage() {
 
               <div>
                 <label className="block text-sm font-medium mb-1.5">Payment Mode</label>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {['FASTAG', 'CASH', 'UPI'].map((mode) => (
+                <div className="grid grid-cols-4 gap-1">
+                  {['FASTAG', 'CASH', 'UPI', 'CARD'].map((mode) => (
                     <button
                       key={mode}
                       type="button"
+                      disabled={mode === 'FASTAG' && preview && !preview.vehicle}
                       onClick={() => setPaymentMode(mode)}
-                      className={`py-2.5 rounded-xl text-xs font-bold border transition ${
+                      className={`py-2.5 rounded-xl text-[11px] font-bold border transition disabled:opacity-40 ${
                         paymentMode === mode
                           ? 'bg-navy-700 text-white border-navy-700'
                           : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700'
@@ -300,6 +356,36 @@ export default function TollCollectionPage() {
               </div>
             )}
 
+            {paymentMode === 'UPI' && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+                <label className="block text-xs font-semibold mb-1">Customer UPI ID *</label>
+                <input
+                  type="text"
+                  required
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="e.g. driver@okaxis (demo hooks: decline@okaxis, timeout@okaxis)"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
+                />
+              </div>
+            )}
+
+            {paymentMode === 'CARD' && (
+              <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+                <label className="block text-xs font-semibold mb-1">Card Last 4 Digits * (Full card/CVV never stored)</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={4}
+                  pattern="\d{4}"
+                  value={cardLast4}
+                  onChange={(e) => setCardLast4(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="e.g. 4242 (demo hooks: 0000 = decline, 9999 = timeout)"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-mono"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-sm font-medium mb-1.5">Operator Notes (Optional)</label>
               <input
@@ -312,21 +398,34 @@ export default function TollCollectionPage() {
             </div>
 
             {previewError && (
-              <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-3.5 text-sm text-red-700 dark:text-red-300 flex items-start gap-2.5">
-                <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="font-medium">{previewError}</p>
-                  {previewError.toLowerCase().includes('duplicate') && (
-                    <label className="mt-2 inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={forceOverride}
-                        onChange={(e) => setForceOverride(e.target.checked)}
-                      />
-                      Supervisor Override: Confirm charging this vehicle again within 5 minutes
-                    </label>
-                  )}
+              <div className="rounded-xl border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/40 p-4 text-sm text-red-700 dark:text-red-300 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
+                  <p className="font-medium flex-1">{previewError}</p>
                 </div>
+                {duplicateWarning && (
+                  <div className="rounded-lg border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-900 p-3 space-y-2 text-slate-800 dark:text-slate-100">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                      Supervisor Approval Required for 5-Minute Duplicate Override
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={supervisorUsername}
+                        onChange={(e) => setSupervisorUsername(e.target.value)}
+                        placeholder="Supervisor Username (ADMIN / ACCOUNTANT)"
+                        className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                      />
+                      <input
+                        type="password"
+                        value={supervisorPassword}
+                        onChange={(e) => setSupervisorPassword(e.target.value)}
+                        placeholder="Supervisor Password"
+                        className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -354,7 +453,7 @@ export default function TollCollectionPage() {
                         </div>
                       </>
                     ) : (
-                      <StatusBadge value="INFO" label="Unregistered Vehicle" />
+                      <StatusBadge value="WARNING" label="Unregistered Vehicle" />
                     )}
                   </div>
                 </div>

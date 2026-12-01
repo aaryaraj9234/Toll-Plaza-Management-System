@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Wallet, Edit3, Trash2, Eye } from 'lucide-react';
+import { Plus, Search, Wallet, Edit3, Trash2, Eye, CheckCircle2, XCircle } from 'lucide-react';
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -150,6 +150,27 @@ export default function VehiclesPage() {
     }
   };
 
+  const handleApprove = async (v) => {
+    try {
+      await api.post(`/vehicles/${v.id}/approve`);
+      showToast(`Approved registration for ${v.registration_number}`, 'success');
+      loadVehicles();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleReject = async (v) => {
+    if (!window.confirm(`Reject and remove pending registration ${v.registration_number}?`)) return;
+    try {
+      const res = await api.post(`/vehicles/${v.id}/reject`);
+      showToast(res.data.data.message, 'info');
+      loadVehicles();
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -159,7 +180,28 @@ export default function VehiclesPage() {
             Search by registration number, filter by category/status, and manage prepaid FASTag balances
           </p>
         </div>
-        {canCreate && (
+        {isAdmin && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setStatusFilter(statusFilter === 'INACTIVE' ? '' : 'INACTIVE')}
+              className={`px-3.5 py-2 rounded-xl border text-sm font-semibold transition ${
+                statusFilter === 'INACTIVE'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              {statusFilter === 'INACTIVE' ? 'Showing Pending / Inactive' : 'Pending Registrations'}
+            </button>
+            <button
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
+            >
+              <Plus className="h-4 w-4" />
+              Register Vehicle
+            </button>
+          </div>
+        )}
+        {!isAdmin && canCreate && (
           <button
             onClick={openCreate}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
@@ -260,6 +302,24 @@ export default function VehiclesPage() {
                         >
                           <Wallet className="h-4 w-4" />
                         </button>
+                      )}
+                      {isAdmin && v.status === 'INACTIVE' && (
+                        <>
+                          <button
+                            onClick={() => handleApprove(v)}
+                            className="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600"
+                            title="Approve Pending Registration"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                          </button>
+                          <button
+                            onClick={() => handleReject(v)}
+                            className="p-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-950/50 text-red-600"
+                            title="Reject Registration"
+                          >
+                            <XCircle className="h-4 w-4" />
+                          </button>
+                        </>
                       )}
                       {isAdmin && (
                         <>

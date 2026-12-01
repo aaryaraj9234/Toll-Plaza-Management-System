@@ -4,6 +4,19 @@ const { VEHICLE_TYPES, JOURNEY_TYPES, assertEnum, toPaise } = require('../utils/
 const { getTodayIstDate } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 
+function getActiveRate(vehicleType, journeyType, onDateIst = getTodayIstDate()) {
+  const db = getDb();
+  return db
+    .prepare(`
+      SELECT * FROM toll_rates
+      WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1
+        AND effective_date <= ?
+      ORDER BY effective_date DESC, id DESC
+      LIMIT 1
+    `)
+    .get(vehicleType, journeyType, onDateIst);
+}
+
 function listRates({ vehicleType = '', journeyType = '', activeOnly = false } = {}) {
   const db = getDb();
   let query = `
@@ -24,15 +37,41 @@ function listRates({ vehicleType = '', journeyType = '', activeOnly = false } = 
   if (activeOnly === true || activeOnly === 'true') {
     query += ' AND r.is_active = 1';
   }
-  query += ' ORDER BY r.is_active DESC, r.vehicle_type ASC, r.journey_type ASC, r.id DESC';
-  return db.prepare(query).all(...params);
-}
+  query += ' ORDER BY r.is_active DESC, r.vehicle_type ASC, r.journey_type ASC, r.effective_date DESC, r.id DESC';
+  const rows = db.prepare(query).all(...params);
 
-function getActiveRate(vehicleType, journeyType) {
-  const db = getDb();
-  return db
-    .prepare('SELECT * FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1 LIMIT 1')
-    .get(vehicleType, journeyType);
+  const todayIst = getTodayIstDate();
+  const currentWinningIds = new Map();
+  const activeCandidates = db
+    .prepare(`
+      SELECT id, vehicle_type, journey_type, effective_date
+      FROM toll_rates
+      WHERE is_active = 1 AND effective_date <= ?
+      ORDER BY effective_date DESC, id DESC
+    `)
+    .all(todayIst);
+
+  for (const c of activeCandidates) {
+    const key = `${c.vehicle_type}::${c.journey_type}`;
+    if (!currentWinningIds.has(key)) {
+      currentWinningIds.set(key, c.id);
+    }
+  }
+
+  return rows.map((r) => {
+    const key = `${r.vehicle_type}::${r.journey_type}`;
+    let lifecycleStatus = 'EXPIRED';
+    if (r.is_active === 1) {
+      if (r.effective_date > todayIst) {
+        lifecycleStatus = 'SCHEDULED';
+      } else if (currentWinningIds.get(key) === r.id) {
+        lifecycleStatus = 'ACTIVE';
+      } else {
+        lifecycleStatus = 'EXPIRED';
+      }
+    }
+    return { ...r, lifecycle_status: lifecycleStatus };
+  });
 }
 
 function createRate(payload, actor) {
@@ -47,20 +86,23 @@ function createRate(payload, actor) {
   }
 
   const db = getDb();
-  const duplicate = getActiveRate(vehicleType, journeyType);
-  if (duplicate && !payload.replaceExisting) {
+  const duplicateSameDate = db
+    .prepare('SELECT * FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND effective_date = ? AND is_active = 1')
+    .get(vehicleType, journeyType, effectiveDate);
+
+  if (duplicateSameDate && !payload.replaceExisting) {
     throw new AppError(
       409,
-      `An active rate already exists for ${vehicleType} (${journeyType}). Update it or choose replaceExisting.`,
+      `An active rate already exists for ${vehicleType} (${journeyType}) on ${effectiveDate}. Update it or choose replaceExisting.`,
       'DUPLICATE_RATE'
     );
   }
 
   const created = withTransaction((txDb) => {
-    if (duplicate && payload.replaceExisting) {
+    if (duplicateSameDate && payload.replaceExisting) {
       txDb
         .prepare("UPDATE toll_rates SET is_active = 0, updated_at = datetime('now') WHERE id = ?")
-        .run(duplicate.id);
+        .run(duplicateSameDate.id);
     }
 
     const info = txDb
@@ -79,7 +121,7 @@ function createRate(payload, actor) {
     action: 'RATE_CREATED',
     entityType: 'TOLL_RATE',
     entityId: created.id,
-    description: `Set active toll rate ${vehicleType}/${journeyType} = INR ${(amountPaise / 100).toFixed(2)}`,
+    description: `Set toll rate ${vehicleType}/${journeyType} = INR ${(amountPaise / 100).toFixed(2)} effective ${effectiveDate}`,
   });
 
   return created;
@@ -95,7 +137,6 @@ function updateRate(id, payload, actor) {
   const newNotes = payload.notes !== undefined ? (payload.notes ? String(payload.notes).trim() : null) : existing.notes;
   const isActive = payload.isActive !== undefined ? (payload.isActive ? 1 : 0) : existing.is_active;
 
-  // Preserve historical rate amounts if referenced by transactions by creating a new revision
   const usedInTx = db.prepare('SELECT COUNT(*) AS cnt FROM toll_transactions WHERE rate_id = ?').get(id).cnt;
 
   const result = withTransaction((txDb) => {
@@ -118,12 +159,12 @@ function updateRate(id, payload, actor) {
       return txDb.prepare('SELECT * FROM toll_rates WHERE id = ?').get(info.lastInsertRowid);
     }
 
-    if (isActive === 1 && existing.is_active === 0) {
+    if (isActive === 1 && (existing.is_active === 0 || newEffectiveDate !== existing.effective_date)) {
       const otherActive = txDb
-        .prepare('SELECT id FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND is_active = 1 AND id != ?')
-        .get(existing.vehicle_type, existing.journey_type, id);
+        .prepare('SELECT id FROM toll_rates WHERE vehicle_type = ? AND journey_type = ? AND effective_date = ? AND is_active = 1 AND id != ?')
+        .get(existing.vehicle_type, existing.journey_type, newEffectiveDate, id);
       if (otherActive) {
-        throw new AppError(409, 'Another active rate already exists for this vehicle and journey type', 'DUPLICATE_RATE');
+        throw new AppError(409, 'Another active rate already exists for this vehicle, journey type, and effective date', 'DUPLICATE_RATE');
       }
     }
 

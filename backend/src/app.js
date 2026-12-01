@@ -17,6 +17,7 @@ const alertRoutes = require('./routes/alertRoutes');
 const reportRoutes = require('./routes/reportRoutes');
 const simulationRoutes = require('./routes/simulationRoutes');
 const systemRoutes = require('./routes/systemRoutes');
+const publicRoutes = require('./routes/publicRoutes');
 
 function createApp({ dbPath, seed = true, staticDir = null } = {}) {
   const db = initDb(dbPath);
@@ -47,6 +48,7 @@ function createApp({ dbPath, seed = true, staticDir = null } = {}) {
   });
 
   app.use('/api/auth', authRoutes);
+  app.use('/api/public', publicRoutes);
   app.use('/api/users', userRoutes);
   app.use('/api/vehicles', vehicleRoutes);
   app.use('/api/rates', rateRoutes);

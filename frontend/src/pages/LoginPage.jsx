@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, User, ArrowRight, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -146,7 +146,16 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-6 text-xs text-slate-400 text-center">
+          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+            <Link
+              to="/register-vehicle"
+              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Vehicle Driver? Self-register your vehicle & FASTag →
+            </Link>
+          </div>
+
+          <p className="mt-4 text-xs text-slate-400 text-center">
             React • Electron • Node.js • SQLite — Built per SRS & SPMP v1.0
           </p>
         </div>

@@ -147,6 +147,7 @@ export default function TransactionsPage() {
           <option value="FASTAG">FASTAG</option>
           <option value="CASH">CASH</option>
           <option value="UPI">UPI</option>
+          <option value="CARD">CARD</option>
         </select>
         <input
           type="date"

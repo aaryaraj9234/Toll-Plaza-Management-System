@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { WebSocketProvider } from './context/WebSocketContext';
 import AppLayout from './components/AppLayout';
 import LoginPage from './pages/LoginPage';
+import DriverRegisterPage from './pages/DriverRegisterPage';
 import DashboardPage from './pages/DashboardPage';
 import TollCollectionPage from './pages/TollCollectionPage';
 import VehiclesPage from './pages/VehiclesPage';
@@ -43,6 +44,7 @@ export default function App() {
             <BrowserRouter>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/register-vehicle" element={<DriverRegisterPage />} />
                 <Route
                   path="/"
                   element={

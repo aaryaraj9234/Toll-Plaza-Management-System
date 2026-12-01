@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
     phone TEXT,
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('ADMIN', 'TOLL_OPERATOR', 'ACCOUNTANT')),
+    plaza_code TEXT,
     status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'INACTIVE', 'LOCKED')),
     failed_attempts INTEGER NOT NULL DEFAULT 0,
     locked_until TEXT,
@@ -75,7 +76,7 @@ CREATE TABLE IF NOT EXISTS toll_rates (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_rate
-    ON toll_rates(vehicle_type, journey_type)
+    ON toll_rates(vehicle_type, journey_type, effective_date)
     WHERE is_active = 1;
 
 CREATE TABLE IF NOT EXISTS toll_transactions (
@@ -94,7 +95,8 @@ CREATE TABLE IF NOT EXISTS toll_transactions (
     final_amount_paise INTEGER NOT NULL CHECK (final_amount_paise >= 0),
     cash_collected_paise INTEGER CHECK (cash_collected_paise IS NULL OR cash_collected_paise >= 0),
     change_due_paise INTEGER CHECK (change_due_paise IS NULL OR change_due_paise >= 0),
-    payment_mode TEXT NOT NULL CHECK (payment_mode IN ('CASH', 'FASTAG', 'UPI')),
+    payment_mode TEXT NOT NULL CHECK (payment_mode IN ('CASH', 'FASTAG', 'UPI', 'CARD')),
+    payment_reference TEXT,
     payment_status TEXT NOT NULL CHECK (payment_status IN ('SUCCESS', 'FAILED', 'REFUNDED')),
     idempotency_key TEXT UNIQUE,
     failure_reason TEXT,
@@ -135,6 +137,7 @@ CREATE TABLE IF NOT EXISTS alerts (
         'DUPLICATE_TRANSACTION',
         'LOW_BALANCE',
         'LANE_STATUS',
+        'PAYMENT_FAILED',
         'SYSTEM'
     )),
     severity TEXT NOT NULL DEFAULT 'WARNING' CHECK (severity IN ('INFO', 'WARNING', 'CRITICAL')),

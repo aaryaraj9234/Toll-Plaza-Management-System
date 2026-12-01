@@ -104,9 +104,13 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Plaza Operations Overview</h2>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+            {data.scope === 'OPERATOR_SHIFT' ? 'My Shift Dashboard' : 'Plaza Operations Overview'}
+          </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Live SQLite metrics • Operational records only (simulated traffic isolated)
+            {data.scope === 'OPERATOR_SHIFT'
+              ? 'Your personal shift transactions & assigned lane activity'
+              : 'Live SQLite metrics • Operational records only (simulated traffic isolated)'}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -137,16 +141,16 @@ export default function DashboardPage() {
           accent="emerald"
         />
         <StatCard
-          title="Net Total Collection"
+          title={data.scope === 'OPERATOR_SHIFT' ? 'My Shift Total' : 'Net Total Collection'}
           value={formatINR(s.total_net_revenue_paise)}
           subtitle={`${s.successful_transactions} successful • ${s.refunded_transactions} refunded`}
           icon={Wallet}
           accent="blue"
         />
         <StatCard
-          title="FASTag vs Cash / UPI"
+          title="Payment Channels"
           value={formatINR(s.fastag_revenue_paise)}
-          subtitle={`Cash ${formatINR(s.cash_revenue_paise)} • UPI ${formatINR(s.upi_revenue_paise)}`}
+          subtitle={`Cash ${formatINR(s.cash_revenue_paise)} • UPI ${formatINR(s.upi_revenue_paise)} • Card ${formatINR(s.card_revenue_paise)}`}
           icon={Car}
           accent="indigo"
         />
