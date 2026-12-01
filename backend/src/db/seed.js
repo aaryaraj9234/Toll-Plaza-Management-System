@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const config = require('../config/env');
 const logger = require('../config/logger');
+const { getTodayIstDate } = require('../utils/dateTime');
 
 function seedDatabase(db) {
   const existingUsers = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
@@ -69,7 +70,7 @@ function seedDatabase(db) {
   const existingRates = db.prepare('SELECT COUNT(*) AS cnt FROM toll_rates').get().cnt;
   if (existingRates === 0) {
     const admin = db.prepare("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1").get();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayIstDate();
     const insertRate = db.prepare(`
       INSERT INTO toll_rates (vehicle_type, journey_type, amount_paise, effective_date, is_active, notes, created_by)
       VALUES (?, ?, ?, ?, 1, ?, ?)

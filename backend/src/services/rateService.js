@@ -1,6 +1,7 @@
 const { getDb, withTransaction } = require('../db/database');
 const { AppError } = require('../utils/errors');
 const { VEHICLE_TYPES, JOURNEY_TYPES, assertEnum, toPaise } = require('../utils/validators');
+const { getTodayIstDate } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 
 function listRates({ vehicleType = '', journeyType = '', activeOnly = false } = {}) {
@@ -38,7 +39,7 @@ function createRate(payload, actor) {
   const vehicleType = assertEnum(payload.vehicleType, VEHICLE_TYPES, 'vehicleType');
   const journeyType = assertEnum(payload.journeyType, JOURNEY_TYPES, 'journeyType');
   const amountPaise = toPaise(payload.amountInr);
-  const effectiveDate = payload.effectiveDate || new Date().toISOString().slice(0, 10);
+  const effectiveDate = payload.effectiveDate || getTodayIstDate();
   const notes = payload.notes ? String(payload.notes).trim() : null;
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {

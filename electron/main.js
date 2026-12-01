@@ -6,6 +6,7 @@ let backendHandle = null;
 
 function resolveBackendPaths() {
   if (app.isPackaged) {
+    process.env.LOG_DIR = process.env.LOG_DIR || path.join(app.getPath('userData'), 'logs');
     return {
       serverPath: path.join(process.resourcesPath, 'backend', 'src', 'server.js'),
       staticDir: path.join(process.resourcesPath, 'frontend', 'dist'),

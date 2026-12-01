@@ -18,6 +18,7 @@ release/
 *.log
 backend/data/
 backend/logs/
+backups/
 
 # Environment files
 .env

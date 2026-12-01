@@ -92,6 +92,8 @@ CREATE TABLE IF NOT EXISTS toll_transactions (
     base_amount_paise INTEGER NOT NULL CHECK (base_amount_paise >= 0),
     discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
     final_amount_paise INTEGER NOT NULL CHECK (final_amount_paise >= 0),
+    cash_collected_paise INTEGER CHECK (cash_collected_paise IS NULL OR cash_collected_paise >= 0),
+    change_due_paise INTEGER CHECK (change_due_paise IS NULL OR change_due_paise >= 0),
     payment_mode TEXT NOT NULL CHECK (payment_mode IN ('CASH', 'FASTAG', 'UPI')),
     payment_status TEXT NOT NULL CHECK (payment_status IN ('SUCCESS', 'FAILED', 'REFUNDED')),
     idempotency_key TEXT UNIQUE,

@@ -1,6 +1,7 @@
 const { getDb } = require('../db/database');
 const { AppError } = require('../utils/errors');
 const { LANE_TYPES, LANE_STATUSES, assertEnum } = require('../utils/validators');
+const { IST_TODAY_SQL, istDateExpr } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 const { createAlert } = require('./alertService');
 const { broadcastEvent } = require('../utils/websocket');
@@ -13,8 +14,8 @@ function listLanes() {
         l.*,
         u.username AS operator_username,
         u.full_name AS operator_name,
-        COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' AND t.is_simulated = 0 AND date(t.created_at) = date('now') THEN 1 ELSE 0 END), 0) AS today_vehicles,
-        COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' AND t.is_simulated = 0 AND date(t.created_at) = date('now') THEN t.final_amount_paise ELSE 0 END), 0) AS today_revenue_paise,
+        COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' AND t.is_simulated = 0 AND ${istDateExpr('t.created_at')} = ${IST_TODAY_SQL} THEN 1 ELSE 0 END), 0) AS today_vehicles,
+        COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' AND t.is_simulated = 0 AND ${istDateExpr('t.created_at')} = ${IST_TODAY_SQL} THEN t.final_amount_paise ELSE 0 END), 0) AS today_revenue_paise,
         MAX(t.created_at) AS last_transaction_at
       FROM toll_lanes l
       LEFT JOIN users u ON l.assigned_operator_id = u.id

@@ -2,7 +2,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const request = require('supertest');
 const { createApp } = require('../../src/app');
-const { closeDb } = require('../../src/db/database');
+const { closeDb, getDb } = require('../../src/db/database');
 
 describe('Integration & Acceptance Tests: Toll Plaza Management System', () => {
   let app;
@@ -241,6 +241,97 @@ describe('Integration & Acceptance Tests: Toll Plaza Management System', () => {
       .get('/api/reports/export/csv')
       .set('Authorization', `Bearer ${accountantToken}`);
     assert.equal(csvRes.status, 200);
-    assert.ok(csvRes.text.includes('Transaction ID,Receipt Number'));
+    assert.ok(csvRes.text.includes('Transaction ID,Receipt Number,Timestamp (IST)'));
+  });
+
+  it('PHASE1-1.1..1.4: Simulation Balance Isolation, Recharge Permissions, Cash Change Due & IST Boundary', async () => {
+    // 1.1 Real FASTag balance unchanged before/during/after simulation reset
+    const vehBeforeRes = await request(app)
+      .get('/api/vehicles/lookup?regNumber=WB02AB1234')
+      .set('Authorization', `Bearer ${adminToken}`);
+    const balanceBefore = vehBeforeRes.body.data.fastag_balance_paise;
+
+    const simFastag = await request(app)
+      .post('/api/simulation/trigger')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ registrationNumber: 'WB02AB1234', paymentMode: 'FASTAG', forceSuccess: true });
+    assert.equal(simFastag.status, 200);
+    assert.equal(simFastag.body.data.outcome, 'BARRIER_OPENED');
+
+    await request(app).post('/api/simulation/reset').set('Authorization', `Bearer ${operatorToken}`);
+    const vehAfterRes = await request(app)
+      .get('/api/vehicles/lookup?regNumber=WB02AB1234')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(vehAfterRes.body.data.fastag_balance_paise, balanceBefore);
+
+    // 1.2 Operator cannot recharge FASTag or create vehicle with initial balance > 0
+    const opRecharge = await request(app)
+      .post(`/api/vehicles/${vehBeforeRes.body.data.id}/recharge`)
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({ amountInr: 100 });
+    assert.equal(opRecharge.status, 403);
+
+    const opInitBal = await request(app)
+      .post('/api/vehicles')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        registrationNumber: 'WB99AA1234',
+        vehicleType: 'CAR_JEEP_VAN',
+        ownerName: 'Op Created',
+        fastagId: 'FTAG-OP-1234',
+        fastagBalanceInr: 200,
+      });
+    assert.equal(opInitBal.status, 403);
+
+    // 1.3 Cash handling: shortfall rejected, valid cash stores collected & change due
+    const lanesRes = await request(app).get('/api/lanes').set('Authorization', `Bearer ${operatorToken}`);
+    const openLane = lanesRes.body.data.find((l) => l.status === 'OPEN');
+
+    const shortCash = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 50,
+      });
+    assert.equal(shortCash.status, 400);
+    assert.equal(shortCash.body.error.code, 'INSUFFICIENT_CASH_COLLECTED');
+
+    const validCash = await request(app)
+      .post('/api/transactions')
+      .set('Authorization', `Bearer ${operatorToken}`)
+      .send({
+        laneId: openLane.id,
+        registrationNumber: 'WB02AB1234',
+        journeyType: 'SINGLE',
+        paymentMode: 'CASH',
+        cashCollectedInr: 100,
+      });
+    assert.equal(validCash.status, 201);
+    assert.equal(validCash.body.data.transaction.cash_collected_paise, 10000);
+    assert.equal(validCash.body.data.transaction.change_due_paise, 500);
+
+    // 1.4 IST boundary (2026-11-30 20:00:00 UTC == 2026-12-01 01:30:00 IST)
+    const db = getDb();
+    db.prepare(`
+      INSERT INTO toll_transactions (
+        transaction_uid, receipt_number, lane_id, registration_number, vehicle_type,
+        journey_type, base_amount_paise, final_amount_paise, payment_mode, payment_status,
+        is_simulated, created_at
+      ) VALUES ('TXN-IST-TEST', 'RCP-IST-TEST', ?, 'WB02AB9999', 'CAR_JEEP_VAN', 'SINGLE', 9500, 9500, 'UPI', 'SUCCESS', 0, '2026-11-30 20:00:00')
+    `).run(openLane.id);
+
+    const istPrevDay = await request(app)
+      .get('/api/transactions?startDate=2026-11-30&endDate=2026-11-30&search=RCP-IST-TEST')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(istPrevDay.body.data.items.length, 0);
+
+    const istCurrDay = await request(app)
+      .get('/api/transactions?startDate=2026-12-01&endDate=2026-12-01&search=RCP-IST-TEST')
+      .set('Authorization', `Bearer ${adminToken}`);
+    assert.equal(istCurrDay.body.data.items.length, 1);
   });
 });

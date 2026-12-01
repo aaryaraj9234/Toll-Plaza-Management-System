@@ -8,7 +8,9 @@ const {
   PAYMENT_MODES,
   validateRegNumber,
   assertEnum,
+  toPaise,
 } = require('../utils/validators');
+const { istDateExpr } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 const { createAlert } = require('./alertService');
 const { broadcastEvent } = require('../utils/websocket');
@@ -288,10 +290,41 @@ function processToll(payload, actor) {
   const transactionUid = generateUid(isSimulated ? 'SIMTXN' : 'TXN');
   const receiptNumber = generateUid(isSimulated ? 'SIMRCP' : 'RCP');
 
+  let cashCollectedPaise = null;
+  let changeDuePaise = null;
+  if (paymentMode === 'CASH') {
+    const hasPaise = payload.cashCollectedPaise !== undefined && payload.cashCollectedPaise !== null && payload.cashCollectedPaise !== '';
+    const hasInr = payload.cashCollectedInr !== undefined && payload.cashCollectedInr !== null && payload.cashCollectedInr !== '';
+    if (!hasPaise && !hasInr) {
+      if (isSimulated) {
+        cashCollectedPaise = rate.amount_paise;
+      } else {
+        throw new AppError(400, 'Cash collected amount is required for CASH payments', 'MISSING_CASH_COLLECTED');
+      }
+    } else if (hasPaise) {
+      cashCollectedPaise = Math.round(Number(payload.cashCollectedPaise));
+      if (!Number.isFinite(cashCollectedPaise) || cashCollectedPaise < 0) {
+        throw new AppError(400, 'Cash collected must be a non-negative amount', 'INVALID_AMOUNT');
+      }
+    } else {
+      cashCollectedPaise = toPaise(payload.cashCollectedInr);
+    }
+
+    if (cashCollectedPaise < rate.amount_paise) {
+      throw new AppError(
+        400,
+        `Cash collected (INR ${(cashCollectedPaise / 100).toFixed(2)}) is less than toll amount (INR ${(rate.amount_paise / 100).toFixed(2)})`,
+        'INSUFFICIENT_CASH_COLLECTED'
+      );
+    }
+    changeDuePaise = cashCollectedPaise - rate.amount_paise;
+  }
+
   let lowBalanceAlertPayload = null;
 
   const createdId = withTransaction((txDb) => {
-    if (paymentMode === 'FASTAG') {
+    // Simulation must never mutate real vehicle FASTag wallet balances
+    if (paymentMode === 'FASTAG' && !isSimulated) {
       const freshVehicle = txDb.prepare('SELECT * FROM vehicles WHERE id = ?').get(vehicle.id);
       if (!freshVehicle || freshVehicle.fastag_balance_paise < rate.amount_paise) {
         throw new AppError(402, 'Insufficient FASTag balance during atomic deduction', 'INSUFFICIENT_FASTAG_BALANCE');
@@ -315,7 +348,7 @@ function processToll(payload, actor) {
             vehicle_id, fastag_id, entry_type, amount_paise, balance_before_paise, balance_after_paise,
             reference_uid, description, created_by, is_simulated
           )
-          VALUES (?, ?, 'DEDUCTION', ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, 'DEDUCTION', ?, ?, ?, ?, ?, ?, 0)
         `)
         .run(
           vehicle.id,
@@ -325,8 +358,7 @@ function processToll(payload, actor) {
           after,
           transactionUid,
           `Toll deduction at ${lane.lane_number} (${journeyType})`,
-          actor?.id || null,
-          isSimulated ? 1 : 0
+          actor?.id || null
         );
 
       if (after <= freshVehicle.low_balance_threshold_paise) {
@@ -336,7 +368,7 @@ function processToll(payload, actor) {
           registrationNumber,
           laneId: lane.id,
           vehicleId: vehicle.id,
-          isSimulated,
+          isSimulated: false,
           message: `Low FASTag balance for ${registrationNumber} (${freshVehicle.fastag_id}): Remaining INR ${(after / 100).toFixed(2)}`,
         };
       }
@@ -347,9 +379,10 @@ function processToll(payload, actor) {
         INSERT INTO toll_transactions (
           transaction_uid, receipt_number, lane_id, vehicle_id, rate_id, operator_id,
           registration_number, vehicle_type, journey_type, base_amount_paise, discount_paise,
-          final_amount_paise, payment_mode, payment_status, idempotency_key, is_simulated, notes
+          final_amount_paise, cash_collected_paise, change_due_paise, payment_mode, payment_status,
+          idempotency_key, is_simulated, notes
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'SUCCESS', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
       `)
       .run(
         transactionUid,
@@ -363,6 +396,8 @@ function processToll(payload, actor) {
         journeyType,
         rate.amount_paise,
         rate.amount_paise,
+        cashCollectedPaise,
+        changeDuePaise,
         paymentMode,
         idempotencyKey,
         isSimulated ? 1 : 0,
@@ -435,11 +470,11 @@ function listTransactions({
     params.push(paymentStatus);
   }
   if (startDate) {
-    where += ' AND date(t.created_at) >= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} >= date(?)`;
     params.push(startDate);
   }
   if (endDate) {
-    where += ' AND date(t.created_at) <= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} <= date(?)`;
     params.push(endDate);
   }
 

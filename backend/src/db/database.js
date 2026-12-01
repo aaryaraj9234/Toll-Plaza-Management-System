@@ -36,11 +36,26 @@ function initDb(dbPath = config.dbPath) {
 
   const schemaSql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   db.exec(schemaSql);
+  runMigrations(db);
 
   dbInstance = db;
   currentDbPath = dbPath;
   logger.info('SQLite database initialized', { dbPath });
   return dbInstance;
+}
+
+function hasColumn(db, tableName, columnName) {
+  const cols = db.prepare(`PRAGMA table_info(${tableName})`).all();
+  return cols.some((c) => c.name === columnName);
+}
+
+function runMigrations(db) {
+  if (!hasColumn(db, 'toll_transactions', 'cash_collected_paise')) {
+    db.exec('ALTER TABLE toll_transactions ADD COLUMN cash_collected_paise INTEGER;');
+  }
+  if (!hasColumn(db, 'toll_transactions', 'change_due_paise')) {
+    db.exec('ALTER TABLE toll_transactions ADD COLUMN change_due_paise INTEGER;');
+  }
 }
 
 function getDb() {

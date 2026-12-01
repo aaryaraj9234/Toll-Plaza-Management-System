@@ -66,7 +66,7 @@ export default function VehiclesPage() {
       ownerPhone: '',
       vehicleModel: '',
       fastagId: '',
-      fastagBalanceInr: '500',
+      fastagBalanceInr: isAdmin ? '500' : '0',
       status: 'ACTIVE',
     });
     setFormOpen(true);
@@ -252,7 +252,7 @@ export default function VehiclesPage() {
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      {canCreate && v.fastag_id && (
+                      {isAdmin && v.fastag_id && (
                         <button
                           onClick={() => setRechargeVehicle(v)}
                           className="p-1.5 rounded-lg hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-600"
@@ -350,7 +350,7 @@ export default function VehiclesPage() {
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm uppercase"
               />
             </div>
-            {!editingVehicle && (
+            {!editingVehicle && isAdmin && (
               <div>
                 <label className="block text-xs font-semibold mb-1">Initial FASTag Balance (INR)</label>
                 <input

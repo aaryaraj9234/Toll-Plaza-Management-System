@@ -1,5 +1,6 @@
 const { getDb } = require('../db/database');
 const { validateDateRange } = require('../utils/validators');
+const { IST_TODAY_SQL, istDateExpr, formatIstTimestamp } = require('../utils/dateTime');
 
 function getDashboardStats() {
   const db = getDb();
@@ -7,8 +8,8 @@ function getDashboardStats() {
   const summary = db
     .prepare(`
       SELECT
-        COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' AND date(created_at) = date('now') THEN final_amount_paise ELSE 0 END), 0) AS today_revenue_paise,
-        COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' AND date(created_at) = date('now') THEN 1 ELSE 0 END), 0) AS today_vehicles,
+        COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' AND ${istDateExpr('created_at')} = ${IST_TODAY_SQL} THEN final_amount_paise ELSE 0 END), 0) AS today_revenue_paise,
+        COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' AND ${istDateExpr('created_at')} = ${IST_TODAY_SQL} THEN 1 ELSE 0 END), 0) AS today_vehicles,
         COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' THEN final_amount_paise ELSE 0 END), 0) AS total_net_revenue_paise,
         COALESCE(SUM(CASE WHEN payment_status = 'SUCCESS' THEN 1 ELSE 0 END), 0) AS successful_transactions,
         COALESCE(SUM(CASE WHEN payment_status = 'REFUNDED' THEN 1 ELSE 0 END), 0) AS refunded_transactions,
@@ -47,13 +48,13 @@ function getDashboardStats() {
   const dailyRevenue = db
     .prepare(`
       SELECT
-        date(created_at) AS day,
+        ${istDateExpr('created_at')} AS day,
         COUNT(*) AS vehicles,
         COALESCE(SUM(final_amount_paise), 0) AS revenue_paise
       FROM toll_transactions
       WHERE is_simulated = 0 AND payment_status = 'SUCCESS'
-        AND date(created_at) >= date('now', '-14 days')
-      GROUP BY date(created_at)
+        AND ${istDateExpr('created_at')} >= date('now', '+5 hours', '+30 minutes', '-14 days')
+      GROUP BY ${istDateExpr('created_at')}
       ORDER BY day ASC
     `)
     .all();
@@ -148,11 +149,11 @@ function getReports({ startDate = '', endDate = '', laneId = '', operatorId = ''
   const params = [];
 
   if (startDate) {
-    where += ' AND date(t.created_at) >= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} >= date(?)`;
     params.push(startDate);
   }
   if (endDate) {
-    where += ' AND date(t.created_at) <= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} <= date(?)`;
     params.push(endDate);
   }
   if (laneId) {
@@ -188,7 +189,7 @@ function getReports({ startDate = '', endDate = '', laneId = '', operatorId = ''
   const dailyBreakdown = db
     .prepare(`
       SELECT
-        date(t.created_at) AS period,
+        ${istDateExpr('t.created_at')} AS period,
         COUNT(CASE WHEN t.payment_status = 'SUCCESS' THEN 1 END) AS vehicle_count,
         COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' THEN t.final_amount_paise ELSE 0 END), 0) AS net_paise,
         COALESCE(SUM(CASE WHEN t.payment_status = 'REFUNDED' THEN t.final_amount_paise ELSE 0 END), 0) AS refunded_paise,
@@ -197,7 +198,7 @@ function getReports({ startDate = '', endDate = '', laneId = '', operatorId = ''
         COALESCE(SUM(CASE WHEN t.payment_status = 'SUCCESS' AND t.payment_mode = 'UPI' THEN t.final_amount_paise ELSE 0 END), 0) AS upi_paise
       FROM toll_transactions t
       ${where}
-      GROUP BY date(t.created_at)
+      GROUP BY ${istDateExpr('t.created_at')}
       ORDER BY period DESC
     `)
     .all(...params);
@@ -266,11 +267,11 @@ function exportTransactionsCsv(filters = {}) {
   let where = 'WHERE t.is_simulated = 0';
   const params = [];
   if (filters.startDate) {
-    where += ' AND date(t.created_at) >= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} >= date(?)`;
     params.push(filters.startDate);
   }
   if (filters.endDate) {
-    where += ' AND date(t.created_at) <= date(?)';
+    where += ` AND ${istDateExpr('t.created_at')} <= date(?)`;
     params.push(filters.endDate);
   }
   if (filters.laneId) {
@@ -307,7 +308,7 @@ function exportTransactionsCsv(filters = {}) {
   const header = [
     'Transaction ID',
     'Receipt Number',
-    'Timestamp (UTC)',
+    'Timestamp (IST)',
     'Lane',
     'Registration Number',
     'Vehicle Type',
@@ -330,7 +331,7 @@ function exportTransactionsCsv(filters = {}) {
     [
       r.transaction_uid,
       r.receipt_number,
-      r.created_at,
+      formatIstTimestamp(r.created_at),
       r.lane_number || '',
       r.registration_number,
       r.vehicle_type,

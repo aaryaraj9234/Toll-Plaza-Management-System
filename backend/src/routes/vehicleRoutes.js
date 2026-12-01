@@ -64,7 +64,7 @@ router.delete('/:id', authorize('ADMIN'), (req, res, next) => {
   }
 });
 
-router.post('/:id/recharge', authorize('ADMIN', 'TOLL_OPERATOR'), (req, res, next) => {
+router.post('/:id/recharge', authorize('ADMIN'), (req, res, next) => {
   try {
     const result = vehicleService.rechargeFastag(
       Number(req.params.id),

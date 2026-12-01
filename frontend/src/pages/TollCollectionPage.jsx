@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
-import { formatINR, normalizeRegInput } from '../utils/formatters';
+import { computeChangeDuePaise, formatINR, normalizeRegInput } from '../utils/formatters';
 import { JOURNEY_TYPE_LABELS, VEHICLE_TYPE_LABELS } from '../constants/enums';
 import StatusBadge from '../components/StatusBadge';
 import ReceiptModal from '../components/ReceiptModal';
@@ -25,6 +25,7 @@ export default function TollCollectionPage() {
   const [vehicleType, setVehicleType] = useState('CAR_JEEP_VAN');
   const [journeyType, setJourneyType] = useState('SINGLE');
   const [paymentMode, setPaymentMode] = useState('FASTAG');
+  const [cashCollectedInr, setCashCollectedInr] = useState('');
   const [notes, setNotes] = useState('');
 
   const [preview, setPreview] = useState(null);
@@ -74,6 +75,9 @@ export default function TollCollectionPage() {
       if (p.vehicle) {
         setVehicleType(p.vehicle.vehicle_type);
       }
+      if (paymentMode === 'CASH' && !cashCollectedInr) {
+        setCashCollectedInr(String((p.amountPaise / 100).toFixed(2)));
+      }
     } catch (err) {
       setPreview(null);
       setPreviewError(err.message);
@@ -106,6 +110,7 @@ export default function TollCollectionPage() {
         vehicleType,
         journeyType,
         paymentMode,
+        ...(paymentMode === 'CASH' ? { cashCollectedInr } : {}),
         notes,
         forceDuplicateOverride: forceOverride,
         idempotencyKey,
@@ -253,6 +258,47 @@ export default function TollCollectionPage() {
                 </div>
               </div>
             </div>
+
+            {paymentMode === 'CASH' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/40 p-4">
+                <div>
+                  <label className="block text-xs font-semibold mb-1">Cash Collected (INR) *</label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={cashCollectedInr}
+                    onChange={(e) => setCashCollectedInr(e.target.value)}
+                    placeholder={preview ? (preview.amountPaise / 100).toFixed(2) : 'Enter cash received'}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-semibold"
+                  />
+                </div>
+                <div className="flex flex-col justify-center">
+                  <span className="text-xs font-semibold text-slate-500">Change Due to Driver</span>
+                  {preview ? (
+                    (() => {
+                      const calc = computeChangeDuePaise(cashCollectedInr, preview.amountPaise);
+                      if (!cashCollectedInr) return <span className="text-sm text-slate-400">Enter cash amount</span>;
+                      if (!calc.valid) {
+                        return (
+                          <span className="text-sm font-bold text-red-600">
+                            Short by {formatINR(preview.amountPaise - calc.cashPaise)}
+                          </span>
+                        );
+                      }
+                      return (
+                        <span className="text-xl font-extrabold text-emerald-600">
+                          {formatINR(calc.changePaise)}
+                        </span>
+                      );
+                    })()
+                  ) : (
+                    <span className="text-sm text-slate-400">Lookup vehicle to compute</span>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-sm font-medium mb-1.5">Operator Notes (Optional)</label>

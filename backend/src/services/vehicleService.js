@@ -118,7 +118,12 @@ function createVehicle(payload, actor) {
     ? String(payload.stateCode).trim().toUpperCase().slice(0, 4)
     : registrationNumber.slice(0, 2);
   const fastagId = payload.fastagId ? String(payload.fastagId).trim().toUpperCase() : null;
-  const initialBalancePaise = payload.fastagBalanceInr !== undefined ? toPaise(payload.fastagBalanceInr) : 0;
+  const initialBalancePaise = payload.fastagBalanceInr !== undefined && payload.fastagBalanceInr !== ''
+    ? toPaise(payload.fastagBalanceInr)
+    : 0;
+  if (initialBalancePaise > 0 && actor?.role !== 'ADMIN') {
+    throw new AppError(403, 'Only Administrators can set an initial FASTag balance', 'FORBIDDEN');
+  }
   const status = assertEnum(payload.status || 'ACTIVE', VEHICLE_STATUSES, 'status');
   const fastagStatus = fastagId
     ? assertEnum(payload.fastagStatus || 'ACTIVE', ['ACTIVE', 'BLOCKED', 'INACTIVE'], 'fastagStatus')

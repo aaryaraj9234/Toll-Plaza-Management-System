@@ -59,6 +59,12 @@ export default function ReceiptModal({ transaction, onClose }) {
             <Row label="Vehicle Category" value={VEHICLE_TYPE_LABELS[transaction.vehicle_type] || transaction.vehicle_type} />
             <Row label="Journey Type" value={JOURNEY_TYPE_LABELS[transaction.journey_type] || transaction.journey_type} />
             <Row label="Payment Mode" value={transaction.payment_mode} />
+            {transaction.payment_mode === 'CASH' && transaction.cash_collected_paise != null && (
+              <>
+                <Row label="Cash Collected" value={formatINR(transaction.cash_collected_paise)} />
+                <Row label="Change Due" value={formatINR(transaction.change_due_paise || 0)} />
+              </>
+            )}
             <Row label="Operator" value={transaction.operator_name || transaction.operator_username || 'System'} />
           </div>
 
