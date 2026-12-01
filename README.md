@@ -2,16 +2,20 @@
 
 **Author:** Aarya Raj (Techno Main Salt Lake)  
 **Version:** 1.0.0  
-**Methodology:** V-Model (per SPMP v0.1 & SRS v1.0)  
+**Methodology:** V-Model (per SRS v2.0 & SPMP v1.0)  
 **Stack:** React 18 + Vite + Tailwind CSS + Node.js 22 (`node:sqlite`, `node:test`) + Express.js + WebSocket
 
 ---
 
 ## 1. Overview
 
-A full-stack, SQLite-backed browser-based web application designed to manage highway toll plaza operations strictly according to **SRS v1.0** and **SPMP (V-Model)**:
+A full-stack, SQLite-backed browser-based web application designed to manage highway toll plaza operations strictly according to **SRS v2.0** and **SPMP v1.0 (V-Model)**:
 
-- **Authentication, Security & RBAC (FR-1):** `bcryptjs` hashing, JWT auth, persistent random production `JWT_SECRET`, forced first-login bootstrap password change support, authenticated WebSocket `/ws`, account lockout, rate limiting, and role-based access (`ADMIN`, `TOLL_OPERATOR`, `ACCOUNTANT`) enforced across API middleware and React Router routes.
+- **Authentication, Security & RBAC (FR-1):** `bcryptjs` hashing, JWT auth, persistent random production `JWT_SECRET`, forced first-login bootstrap password change support, authenticated WebSocket `/ws`, account lockout, rate limiting, and role-based access across four system actors:
+  - **Administrator (`ADMIN`):** Full access — users & roles, plaza settings & SQLite backups, effective-dated toll rates, lane assignments, vehicle approvals/recharges, alerts, reports, and immutable audit logs.
+  - **Toll Operator (`TOLL_OPERATOR`):** Booth operations — toll collection (`CASH`, `FASTAG`, `UPI`, `CARD`), assigned lane status control, vehicle lookup/registration, live alerts, simulation/ANPR demo, and private **My Shift** reports.
+  - **Accountant (`ACCOUNTANT`):** Financial oversight — read-only access to **Dashboard**, **Vehicles**, **Toll Rates**, **Transactions**, **Reports & Export**, and **Audit Logs**, plus authorized refund execution and duplicate-charge supervisor approval. No access to User Management (`GET/POST/PUT /api/users`), Toll Rate edits, or Lane controls.
+  - **Vehicle Driver (Public Self-Service):** Submits vehicle & FASTag details via `/register-vehicle` (`INACTIVE` pending Admin approval) without signing in.
 - **Vehicle & FASTag Management + Search/Filtering (FR-2, FR-9):** Fast search by registration number / FASTag ID, vehicle type & status filters (`ACTIVE`, `BLOCKED`, `EXEMPT`, `INACTIVE`), duplicate prevention, public Driver Self-Registration route (`/register-vehicle` returning `DRV-REG-*` pending admin approval/rejection), prepaid FASTag wallet with Admin-only recharge and atomic ledger.
 - **Effective-Dated Toll Rates (FR-5):** Single Journey, Return Journey, and Monthly Pass fares stored in **integer paise** (`1 INR = 100 paise`) with future-dated scheduling (`SCHEDULED` / `ACTIVE` / `EXPIRED`), zero-rate rejection, and last-active-rate protection.
 - **Toll Collection, Multi-Mode Payments & Lane Control (FR-3, FR-4, FR-10):** Two-column operator-first booth terminal with `OPEN`-lane & operator assignment enforcement, `CASH` (`cash_collected_paise` & live change due), `FASTAG`, `UPI`, and `CARD` (PCI-safe last-4-only) settlement through a simulated local payment gateway, zero-fee passage for `EXEMPT` vehicles, supervisor-verified 5-minute duplicate override (`ADMIN`/`ACCOUNTANT` credentials + `DUPLICATE_OVERRIDE` audit log), barrier simulation, and web-safe printable digital receipts (`@media print`).

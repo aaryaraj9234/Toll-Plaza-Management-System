@@ -58,9 +58,9 @@ describe('Phase 4 Comprehensive RBAC, Security, Payment & WebSocket Suite', () =
       assert.equal(r.status, 401, `${method.toUpperCase()} ${url} must require auth`);
     }
 
-    // Users endpoints: ADMIN full, ACCOUNTANT read-only, OPERATOR forbidden
+    // Users endpoints: ADMIN only; ACCOUNTANT and OPERATOR forbidden
     assert.equal((await request(app).get('/api/users').set('Authorization', `Bearer ${adminToken}`)).status, 200);
-    assert.equal((await request(app).get('/api/users').set('Authorization', `Bearer ${accToken}`)).status, 200);
+    assert.equal((await request(app).get('/api/users').set('Authorization', `Bearer ${accToken}`)).status, 403);
     assert.equal((await request(app).get('/api/users').set('Authorization', `Bearer ${opToken}`)).status, 403);
     assert.equal(
       (await request(app).post('/api/users').set('Authorization', `Bearer ${accToken}`).send({ username: 'x' })).status,

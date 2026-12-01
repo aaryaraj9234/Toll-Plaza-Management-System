@@ -27,7 +27,7 @@
 | Service / Route | Responsibility | Key Interfaces / Endpoints |
 |---|---|---|
 | `services/authService.js` (`authRoutes.js`) | Login with `bcryptjs`, lockout after failed attempts, `mustChangePassword` flag, password rotation | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `POST /api/auth/change-password` |
-| `services/userService.js` (`userRoutes.js`) | Paginated user CRUD, `plazaCode` assignment, last-active-ADMIN protection (`LAST_ADMIN_PROTECTED`) | `GET /api/users`, `POST /api/users`, `PUT /api/users/:id` |
+| `services/userService.js` (`userRoutes.js`) | Paginated user CRUD (`ADMIN` only on GET/POST/PUT), `plazaCode` assignment, last-active-ADMIN protection (`LAST_ADMIN_PROTECTED`) | `GET /api/users`, `POST /api/users`, `PUT /api/users/:id` |
 | `services/vehicleService.js` (`vehicleRoutes.js`, `publicRoutes.js`) | Paginated vehicle list, search & category/status filters (`ACTIVE`, `BLOCKED`, `EXEMPT`, `INACTIVE`), lookup by reg/FASTag, public `/register-vehicle` queue (`DRV-REG-*`), admin approval/rejection, admin-only recharge + ledger | `POST /api/public/register-vehicle`, `GET/POST /api/vehicles`, `PUT/DELETE /api/vehicles/:id`, `POST /api/vehicles/:id/recharge`, `/approve`, `/reject` |
 | `services/rateService.js` (`rateRoutes.js`) | Effective-dated tariff lookup (`effective_date <= todayIst`), lifecycle status (`SCHEDULED` / `ACTIVE` / `EXPIRED`), zero-rate & last-active-rate guards | `GET /api/rates`, `POST /api/rates`, `PUT /api/rates/:id`, `getActiveRate()` |
 | `services/laneService.js` (`laneRoutes.js`) | Lane CRUD, `OPEN`/`CLOSED`/`MAINTENANCE` transitions, operator assignment | `GET /api/lanes`, `POST /api/lanes`, `PUT /api/lanes/:id` |
@@ -49,7 +49,7 @@
   - `styles/index.css`: Tailwind base layers plus `@media print` isolation rules (`body:has(#printable-receipt)`) so printing a receipt outputs only `#printable-receipt` cleanly without sidebar, top bar, or modal backdrop.
   - `constants/navigation.js`: Shared `APP_NAV_ITEMS` & `getVisibleNavItems(role)` role filter consumed by `AppLayout.jsx` and verified in unit tests.
 - **Pages (`pages/`):**
-  - `LoginPage.jsx` (demo credentials gated behind `import.meta.env.DEV`, link to driver registration), `DriverRegisterPage.jsx` (public `/register-vehicle`).
+  - `LoginPage.jsx` (click-to-fill demo cards gated behind `import.meta.env.DEV`, password visibility toggle, SRS v2.0 & SPMP v1.0 footer, link to driver self-registration), `DriverRegisterPage.jsx` (public `/register-vehicle` saving directly to backend).
   - `DashboardPage.jsx` (role-aware Global Plaza Overview vs Operator "My Shift" dashboard), `TollCollectionPage.jsx` (operator-first two-column desktop layout keeping lookup, toll calculation, payment mode buttons, and "Collect & Print Receipt" above the fold).
   - `VehiclesPage.jsx` (paginated table with `overflow-x-auto`, `ACTIVE`/`BLOCKED`/`EXEMPT`/`INACTIVE` statuses, pending self-registration approve/reject, Admin-only FASTag recharge/initial balance, vehicle detail modal with ledger + recent transactions).
   - `TollRatesPage.jsx` (`SCHEDULED` / `ACTIVE` / `EXPIRED` badges & effective date picker), `LanesPage.jsx`, `TransactionsPage.jsx`, `AlertsPage.jsx`.

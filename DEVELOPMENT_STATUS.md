@@ -1,4 +1,4 @@
-# Development Status — Toll Plaza Management System (SRS v1.0 & SPMP v0.1)
+# Development Status — Toll Plaza Management System (SRS v2.0 & SPMP v1.0)
 
 **Last Updated:** 2026-12-01  
 **Author:** Aarya Raj (Techno Main Salt Lake)

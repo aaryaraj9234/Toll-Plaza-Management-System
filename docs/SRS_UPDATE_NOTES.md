@@ -1,9 +1,11 @@
-# SRS v1.0 Implementation & Alignment Notes
+# SRS v2.0 Implementation & Alignment Notes
 
 **Project:** Toll Plaza Management System (v1.0.0)  
 **Author:** Aarya Raj (Techno Main Salt Lake)
 
-This note documents how the desktop implementation fulfills **SRS v1.0** without modifying external Word (`.docx`) submission artifacts:
+This note documents how the full-stack web implementation fulfills **SRS v2.0 & SPMP v1.0** without modifying external Word (`.docx`) submission artifacts:
+
+- **Role Matrix Alignment:** Supports **Administrator** (`ADMIN`), **Toll Operator** (`TOLL_OPERATOR`), **Accountant** (`ACCOUNTANT`: read-only Dashboard, Transactions, Reports & Audit Logs, refund & override supervision; denied User Management, Rate mutations, and Lane controls), and **Vehicle Driver** (public `/register-vehicle` self-registration).
 
 1. **Supported Payment Modes (FR-4):** Supports `CASH` (with `cash_collected_paise` tendered input, validation against shortfall, and live `change_due_paise` on checkout & receipt), `FASTAG` (atomic wallet deduction + `fastag_ledger`), `UPI`, and `CARD` (routing through `backend/src/services/paymentGatewayService.js`). Full card PANs and CVVs are never stored or logged; only the last 4 digits (`PGW-CARD-<last4>-<hex>`) are saved.
 2. **Gateway Failure & Alert Safety (FR-4, FR-7):** Declined (`0000` / `decline@*` / `fail@*`) or timed-out (`9999` / `timeout@*`) requests return clear HTTP `402` / `504` responses, emit a `PAYMENT_FAILED` alert, write zero rows to `toll_transactions`, and leave vehicle FASTag balances untouched.
