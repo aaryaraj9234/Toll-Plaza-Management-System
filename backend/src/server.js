@@ -9,7 +9,7 @@ const { closeDb } = require('./db/database');
 
 function startServer({
   port = config.port,
-  host = '127.0.0.1',
+  host = '0.0.0.0',
   dbPath = config.dbPath,
   staticDir = process.env.STATIC_DIR || path.resolve(__dirname, '../../frontend/dist'),
   serveStatic = process.env.SERVE_STATIC === 'true' || config.nodeEnv === 'production',
