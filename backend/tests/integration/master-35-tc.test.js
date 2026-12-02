@@ -99,7 +99,7 @@ describe('Master 35 Acceptance & Functional Test Suite (TC_01 - TC_35)', () => {
   });
 
   it('TC_03 (TPMS_AUTH_003): Invalid Credentials, 5-Failure 15-Min Lockout & Controlled Clock Unlock', async () => {
-    const t0 = Date.UTC(2026, 11, 2, 8, 0, 0);
+    const t0 = Date.now();
     setAuthClock(() => t0);
 
     for (let i = 1; i <= 4; i++) {
@@ -337,7 +337,7 @@ describe('Master 35 Acceptance & Functional Test Suite (TC_01 - TC_35)', () => {
 
   it('TC_13 (TPMS_COLL_003): Cash Collection & Change Calculation (100 -> 5 & Exact 95 -> 0 on WB14PQ4321)', async () => {
     const adminToken = (await loginAs(app, 'admin', config.bootstrapAdminPassword)).token;
-    const t0 = Date.UTC(2026, 11, 2, 9, 0, 0);
+    const t0 = Date.now();
     setTollClock(() => t0);
 
     const res1 = await request(app)
@@ -488,7 +488,7 @@ describe('Master 35 Acceptance & Functional Test Suite (TC_01 - TC_35)', () => {
   it('TC_18 (TPMS_COLL_008): 5-Minute Duplicate Detection & Authorized Supervisor Override (Controlled Clock)', async () => {
     const opToken = (await loginAs(app, 'operator1', 'Operator@123')).token;
     const db = getDb();
-    const t0 = Date.UTC(2026, 11, 2, 10, 0, 0);
+    const t0 = Date.now();
     setTollClock(() => t0);
 
     const first = await request(app)

@@ -14,6 +14,7 @@
     "dev": "node scripts/run-dev.js",
     "build": "npm --prefix frontend run build",
     "build:frontend": "npm --prefix frontend run build",
+    "build:gh-pages": "node scripts/build-gh-pages.js",
     "start": "node scripts/run-prod.js",
     "test:backend": "npm --prefix backend test",
     "test:frontend": "npm --prefix frontend test",

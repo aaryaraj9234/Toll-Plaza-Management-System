@@ -1,10 +1,36 @@
 import axios from 'axios';
+import { handleStaticDemoRequest } from './staticDemoServer';
 
+const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
 const baseURL = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
   baseURL,
   timeout: 15000,
+  ...(isStaticDemo
+    ? {
+        adapter: async (config) => {
+          try {
+            return await handleStaticDemoRequest(config);
+          } catch (err) {
+            const wrapped = new Error(err.message);
+            wrapped.config = config;
+            wrapped.response = {
+              status: err.status || 400,
+              data: {
+                success: false,
+                error: {
+                  code: err.code || 'REQUEST_ERROR',
+                  message: err.message,
+                  details: err.details || null,
+                },
+              },
+            };
+            throw wrapped;
+          }
+        },
+      }
+    : {}),
 });
 
 let tokenMemory = sessionStorage.getItem('tpms_token') || null;

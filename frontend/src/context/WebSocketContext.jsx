@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import { getAuthToken } from '../services/api';
+import { subscribeStaticDemoEvents } from '../services/staticDemoServer';
 
 const WebSocketContext = createContext(null);
 
@@ -17,6 +18,21 @@ export function WebSocketProvider({ children }) {
       if (wsRef.current) wsRef.current.close();
       setConnected(false);
       return;
+    }
+
+    if (import.meta.env.VITE_STATIC_DEMO === 'true') {
+      setConnected(true);
+      const unsubscribe = subscribeStaticDemoEvents((data) => {
+        setLastEvent(data);
+        if (data.type === 'ALERT_CREATED' && data.payload && !data.payload.is_simulated) {
+          const sev = data.payload.severity === 'CRITICAL' ? 'error' : 'warning';
+          showToast(data.payload.message, sev, 6000);
+        }
+      });
+      return () => {
+        unsubscribe();
+        setConnected(false);
+      };
     }
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

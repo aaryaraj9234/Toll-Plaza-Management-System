@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import api from './services/api';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
@@ -121,12 +121,13 @@ function ProtectedRoute({ children, roles = null }) {
 }
 
 export default function App() {
+  const Router = import.meta.env.VITE_STATIC_DEMO === 'true' ? HashRouter : BrowserRouter;
   return (
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
           <WebSocketProvider>
-            <BrowserRouter>
+            <Router>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/register-vehicle" element={<DriverRegisterPage />} />
@@ -196,7 +197,7 @@ export default function App() {
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            </BrowserRouter>
+            </Router>
           </WebSocketProvider>
         </AuthProvider>
       </ToastProvider>

@@ -78,6 +78,16 @@ npm.cmd start
 ```
 Open `http://127.0.0.1:5000` in any modern browser. Express serves `frontend/dist` with React Router `index.html` fallback alongside `/api/*` and `/ws`.
 
+### 4. Deploying Directly on GitHub Pages (Zero External Server Needed)
+A pre-configured workflow ([deploy-pages.yml](.github/workflows/deploy-pages.yml)) builds the frontend in interactive static demo mode (`VITE_STATIC_DEMO=true`, `HashRouter`, and `localStorage`-persisted demo engine) and deploys `frontend/dist` to:
+`https://aaryaraj9234.github.io/Toll-Plaza-Management-System/`
+
+To build the static GitHub Pages bundle locally:
+```powershell
+npm.cmd run build:gh-pages
+```
+On GitHub, open **Settings -> Pages -> Build and deployment -> Source** and select **GitHub Actions** once; every push to `main` automatically deploys the updated site.
+
 ---
 
 ## 4. Development Seed Credentials
