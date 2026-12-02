@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import api, { IS_STATIC_MODE } from './services/api';
+import ErrorBoundary from './components/ErrorBoundary';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -123,7 +124,8 @@ function ProtectedRoute({ children, roles = null }) {
 export default function App() {
   const Router = IS_STATIC_MODE ? HashRouter : BrowserRouter;
   return (
-    <ThemeProvider>
+    <ErrorBoundary>
+      <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
           <WebSocketProvider>
@@ -202,5 +204,6 @@ export default function App() {
         </AuthProvider>
       </ToastProvider>
     </ThemeProvider>
+    </ErrorBoundary>
   );
 }

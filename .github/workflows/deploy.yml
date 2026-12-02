@@ -38,8 +38,8 @@ jobs:
       - name: Build static GitHub Pages production bundle
         env:
           VITE_STATIC_MODE: 'true'
-          VITE_BASE_PATH: '/Toll-Plaza-Management-System/'
-        run: npm run build:gh-pages
+          VITE_BASE_PATH: './'
+        run: npm --prefix frontend run build && node -e "const fs=require('fs');fs.copyFileSync('frontend/dist/index.html','frontend/dist/404.html');fs.writeFileSync('frontend/dist/.nojekyll','');"
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3

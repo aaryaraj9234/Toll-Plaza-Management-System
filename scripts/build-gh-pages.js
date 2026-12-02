@@ -7,7 +7,7 @@ const frontendDir = path.join(rootDir, 'frontend');
 const distDir = path.join(frontendDir, 'dist');
 const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 
-const basePath = process.env.VITE_BASE_PATH || '/Toll-Plaza-Management-System/';
+const basePath = process.env.VITE_BASE_PATH || './';
 
 execSync(`${npmCmd} --prefix frontend run build`, {
   cwd: rootDir,

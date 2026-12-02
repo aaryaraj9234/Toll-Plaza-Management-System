@@ -2,9 +2,11 @@ import axios from 'axios';
 import { handleLocalBackendRequest } from './localBackend';
 
 export const IS_STATIC_MODE =
-  import.meta.env.VITE_STATIC_MODE === 'true' ||
-  import.meta.env.VITE_STATIC_DEMO === 'true' ||
-  (import.meta.env.PROD && typeof window !== 'undefined' && window.location.hostname.endsWith('github.io'));
+  import.meta.env.VITE_STATIC_MODE !== 'false' &&
+  (import.meta.env.VITE_STATIC_MODE === 'true' ||
+    import.meta.env.VITE_STATIC_DEMO === 'true' ||
+    import.meta.env.PROD ||
+    (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')));
 
 const baseURL = import.meta.env.VITE_API_URL || '/api';
 

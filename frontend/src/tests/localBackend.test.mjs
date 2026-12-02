@@ -112,6 +112,12 @@ describe('Frontend Unit Tests: GitHub Pages Local Backend Engine', () => {
 
       const restored = await req('GET', '/vehicles/lookup?regNumber=WB02AB1234', undefined, adminToken);
       assert.equal(restored.data.data.fastag_balance_paise, 125000);
+
+      const dash = await req('GET', '/reports/dashboard', undefined, adminToken);
+      assert.equal(dash.status, 200);
+      assert.ok(Array.isArray(dash.data.data.charts.byLane) && dash.data.data.charts.byLane.length === 6);
+      assert.ok(Array.isArray(dash.data.data.recentAlerts));
+      assert.ok(Array.isArray(dash.data.data.recentTransactions));
     } finally {
       unsub();
     }

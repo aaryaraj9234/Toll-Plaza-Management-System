@@ -1465,6 +1465,7 @@ export async function handleLocalBackendRequest(config) {
   // Reports
   if (method === 'GET' && path === '/reports/dashboard') {
     const user = requireAuth(state, headers);
+    const isOp = user.role === 'TOLL_OPERATOR';
     const rep = buildReportsData(state, {}, user);
     const today = getIstDateString();
     const todaySettled = rep.settled.filter((t) => getIstDateString(t.created_at) === today);
@@ -1482,8 +1483,24 @@ export async function handleLocalBackendRequest(config) {
       m.revenue_paise += t.final_amount_paise;
       modeMap.set(t.payment_mode, m);
     }
+    const visibleLanes = isOp
+      ? state.lanes.filter((l) => l.assigned_operator_id === user.id)
+      : state.lanes;
+    const byLane = visibleLanes.map((l) => {
+      const laneTx = rep.settled.filter((t) => t.lane_id === l.id);
+      return {
+        id: l.id,
+        lane_number: l.lane_number,
+        lane_name: l.lane_name,
+        lane_type: l.lane_type,
+        status: l.status,
+        vehicles: laneTx.length,
+        revenue_paise: laneTx.reduce((s, t) => s + t.final_amount_paise, 0),
+      };
+    });
+    const recentAlerts = state.alerts.filter((a) => a.is_simulated === 0).slice(0, 6);
     return ok({
-      scope: user.role === 'TOLL_OPERATOR' ? 'OPERATOR_SHIFT' : 'PLAZA_WIDE',
+      scope: isOp ? 'OPERATOR_SHIFT' : 'PLAZA_WIDE',
       summary: {
         today_revenue_paise: todaySettled.reduce((s, t) => s + t.final_amount_paise, 0),
         today_vehicles: todaySettled.length,
@@ -1494,22 +1511,24 @@ export async function handleLocalBackendRequest(config) {
         cash_revenue_paise: rep.totals.cash_paise,
         upi_revenue_paise: rep.totals.upi_paise,
         card_revenue_paise: rep.totals.card_paise,
-        open_lanes: state.lanes.filter((l) => l.status === 'OPEN').length,
-        total_lanes: state.lanes.length,
+        open_lanes: visibleLanes.filter((l) => l.status === 'OPEN').length,
+        total_lanes: visibleLanes.length,
         unread_alerts: state.alerts.filter((a) => a.is_simulated === 0 && a.is_read === 0).length,
         blocked_vehicles: state.vehicles.filter((v) => v.status === 'BLOCKED').length,
       },
       charts: {
-        dailyRevenue: Array.from(dailyRevenueMap.values()),
+        dailyRevenue: Array.from(dailyRevenueMap.values()).sort((a, b) => a.day.localeCompare(b.day)),
         byVehicleType: rep.vehicleTypeReport.map((v) => ({
           vehicle_type: v.vehicle_type,
           revenue_paise: v.net_paise,
           vehicles: v.vehicle_count,
         })),
         byPaymentMode: Array.from(modeMap.values()),
+        byLane,
       },
       recentTransactions: rep.txs.slice(0, 8),
-      lanes: state.lanes,
+      recentAlerts,
+      lanes: visibleLanes,
     });
   }
 

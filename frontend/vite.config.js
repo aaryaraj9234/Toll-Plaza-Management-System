@@ -6,10 +6,7 @@ export default defineConfig(({ command }) => {
     process.env.VITE_STATIC_MODE ?? (command === 'build' ? 'true' : 'false');
 
   return {
-    base:
-      command === 'build'
-        ? process.env.VITE_BASE_PATH || '/Toll-Plaza-Management-System/'
-        : '/',
+    base: './',
     plugins: [react()],
     define: {
       'import.meta.env.VITE_STATIC_MODE': JSON.stringify(staticMode),
