@@ -15,11 +15,14 @@ Because Windows Application Control blocks unsigned native `.node` addons, all a
 | **Backend Unit Tests** | Indian registration regex, strong password policy, integer paise arithmetic, date range validation | `node:test` + `assert/strict` | `backend/tests/unit/validators.test.js` (5 tests) | FR-2, FR-8, NFR-1 |
 | **Frontend Unit Tests** | INR formatting (`formatPaise`), Indian reg parsing, `computeChangeDuePaise`, RBAC nav visibility (`getVisibleNavItems`) | `node:test` (`ESM`) | `frontend/src/tests/formatters.test.mjs` (3 tests), `frontend/src/tests/navigation.test.mjs` (4 tests) | FR-1, FR-4, NFR-3 |
 | **API Integration & Acceptance** | Auth/lockout, vehicle CRUD & self-reg, effective-dated rates, toll flows (Cash/FASTag/UPI/Card), alerts, supervisor override, shift scoping, simulation isolation, IST dates, lane assignment, append-only audit logs | `node:test` + `supertest` | `backend/tests/integration/api.test.js` (8 suites covering TC-AUTH..PHASE3) | FR-1 – FR-10 |
+| **Master 35 Acceptance Suite** | Mapped end-to-end verification of `TC_01` (`TPMS_AUTH_001`) through `TC_35` (`TPMS_SYS_002`) covering auth/lockout, RBAC, self-registration, toll modes, duplicate/idempotency, lanes, rates, refunds, alerts, IST reports/CSV escaping, simulation, ANPR, users, audit immutability & DB backup | `node:test` + `supertest` | `backend/tests/integration/master-35-tc.test.js` (35 tests) | FR-1 – FR-10, NFR-1 – NFR-4 |
 | **Security, RBAC, Exempt & SPA Suite** | Full route-by-role RBAC matrix (`ADMIN`/`TOLL_OPERATOR`/`ACCOUNTANT`/401), gateway decline/timeout zero-partial-tx guarantees, `/ws` JWT auth (`4001` rejection & broadcast isolation), forced first-login password change, production `JWT_SECRET` persistence, `EXEMPT` vehicle zero-toll passage, Express static SPA fallback routing, `< 2000 ms` latency benchmark | `node:test` + `supertest` + `ws` | `backend/tests/integration/rbac-and-security.test.js` (6 comprehensive tests) | NFR-1, NFR-2, NFR-4, FR-2, FR-4 |
 
 ---
 
-## 2. Core Test Cases (`19/19` Backend + `7/7` Frontend = `26/26` Automated Checks)
+## 2. Core Test Cases (`54/54` Backend + `7/7` Frontend = `61/61` Automated Checks)
+
+Also see [TPMS_Final_Test_Execution_Report.xlsx](../TPMS_Final_Test_Execution_Report.xlsx) for the complete `TC_01`–`TC_35` traceability, execution steps, API evidence, and bug-fix log.
 
 ### Core SRS Suites (`api.test.js` & `validators.test.js`)
 1. **TC-AUTH-01..03:** Admin, Operator, and Accountant authentication, JWT issuance, account lockout after failed attempts, and role restriction (`403`).

@@ -26,6 +26,7 @@ import {
   Cell,
 } from 'recharts';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useWebSocket } from '../context/WebSocketContext';
 import { formatDateTime, formatINR } from '../utils/formatters';
 import { VEHICLE_TYPE_LABELS } from '../constants/enums';
@@ -35,8 +36,10 @@ import StatusBadge from '../components/StatusBadge';
 const PIE_COLORS = ['#2563eb', '#10b981', '#6366f1', '#f59e0b'];
 
 export default function DashboardPage() {
+  const { user } = useAuth();
   const { lastEvent } = useWebSocket();
   const navigate = useNavigate();
+  const canOperate = user?.role === 'ADMIN' || user?.role === 'TOLL_OPERATOR';
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -114,13 +117,22 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => navigate('/collect')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
-          >
-            <CreditCard className="h-4 w-4" />
-            Collect Toll
-          </button>
+          {canOperate ? (
+            <button
+              onClick={() => navigate('/collect')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
+            >
+              <CreditCard className="h-4 w-4" />
+              Collect Toll
+            </button>
+          ) : (
+            <button
+              onClick={() => navigate('/reports')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-navy-700 hover:bg-navy-800 text-white text-sm font-semibold shadow-sm"
+            >
+              View Reports
+            </button>
+          )}
           <button
             onClick={loadDashboard}
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
@@ -248,13 +260,15 @@ export default function DashboardPage() {
 
         <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">
           <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Lane Status & Collection</h3>
-            <button
-              onClick={() => navigate('/lanes')}
-              className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
-            >
-              Manage Lanes <ArrowUpRight className="h-3.5 w-3.5" />
-            </button>
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Lane Status &amp; Collection</h3>
+            {canOperate && (
+              <button
+                onClick={() => navigate('/lanes')}
+                className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
+              >
+                Manage Lanes <ArrowUpRight className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
           <div className="space-y-2.5">
             {data.charts.byLane.map((lane) => (

@@ -1,8 +1,11 @@
 const { AppError } = require('../utils/errors');
 
-const attemptsMap = new Map();
+const allLimiters = [];
 
 function loginRateLimiter(maxRequests = 30, windowMs = 60 * 1000) {
+  const attemptsMap = new Map();
+  allLimiters.push(attemptsMap);
+
   return (req, _res, next) => {
     if (process.env.NODE_ENV === 'test' && req.headers['x-test-rate-limit'] !== 'true') {
       return next();
@@ -18,11 +21,17 @@ function loginRateLimiter(maxRequests = 30, windowMs = 60 * 1000) {
     attemptsMap.set(key, record);
     if (record.count > maxRequests) {
       return next(
-        new AppError(429, 'Too many login requests. Please wait a minute before trying again.', 'RATE_LIMITED')
+        new AppError(429, 'Too many requests. Please wait a minute before trying again.', 'RATE_LIMITED')
       );
     }
     return next();
   };
 }
 
-module.exports = { loginRateLimiter };
+function resetRateLimiters() {
+  for (const map of allLimiters) {
+    map.clear();
+  }
+}
+
+module.exports = { loginRateLimiter, resetRateLimiters };

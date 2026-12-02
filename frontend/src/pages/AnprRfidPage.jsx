@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Camera, Radio, CheckCircle2, AlertTriangle } from 'lucide-react';
 import api from '../services/api';
 import { useToast } from '../context/ToastContext';
-import { formatINR } from '../utils/formatters';
+import { formatINR, isValidIndianReg, normalizeRegInput } from '../utils/formatters';
 import { VEHICLE_TYPE_LABELS } from '../constants/enums';
 import StatusBadge from '../components/StatusBadge';
 import ReceiptModal from '../components/ReceiptModal';
@@ -87,8 +87,9 @@ export default function AnprRfidPage() {
   };
 
   const handleAnprVerifyAndBill = async () => {
-    if (!manualPlate.trim()) {
-      showToast('Enter or confirm registration number first', 'warning');
+    const cleanPlate = normalizeRegInput(manualPlate);
+    if (!isValidIndianReg(cleanPlate)) {
+      showToast('Enter a valid Indian registration number (e.g. WB02AB1234 or 22BH1234AA)', 'warning');
       return;
     }
     if (!anprVehicleType) {
@@ -102,14 +103,14 @@ export default function AnprRfidPage() {
     try {
       const res = await api.post('/transactions', {
         laneId: Number(laneId),
-        registrationNumber: manualPlate.trim().toUpperCase(),
+        registrationNumber: cleanPlate,
         vehicleType: anprVehicleType,
         journeyType: 'SINGLE',
         paymentMode: anprPaymentMode,
         ...(anprPaymentMode === 'CASH' ? { cashCollectedInr: anprCashInr } : {}),
         ...(anprPaymentMode === 'UPI' ? { upiId: anprUpiId } : {}),
         ...(anprPaymentMode === 'CARD' ? { cardLast4: anprCardLast4 } : {}),
-        idempotencyKey: `ANPR-${Date.now()}-${manualPlate}`,
+        idempotencyKey: `ANPR-${Date.now()}-${cleanPlate}`,
       });
       setReceiptTx(res.data.data.transaction);
       showToast('Transaction processed from ANPR terminal', 'success');
@@ -121,9 +122,9 @@ export default function AnprRfidPage() {
   return (
     <div className="space-y-6">
       <div className="rounded-xl border border-blue-200 dark:border-blue-900 bg-blue-50/70 dark:bg-blue-950/30 p-4 text-xs text-blue-800 dark:text-blue-200">
-        <strong>Prototype Hardware Simulation Notice:</strong> Per SRS Section 1.3 & 3.6, physical RFID readers
-        and ANPR OCR cameras are not connected in this desktop prototype. This module demonstrates the hardware
-        integration workflow using simulated RFID tags and manual-fallback ANPR image analysis.
+        <strong>Prototype Hardware Simulation Notice:</strong> Per SRS Section 1.3 &amp; 3.6, physical RFID readers
+        and ANPR OCR cameras are not connected in this local web application. This module demonstrates the hardware
+        integration workflow using simulated RFID tags and manual-fallback ANPR filename analysis.
       </div>
 
       <div className="max-w-xs">

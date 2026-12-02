@@ -5,6 +5,7 @@ const {
   VEHICLE_STATUSES,
   validateRegNumber,
   normalizeRegNumber,
+  validatePhoneNumber,
   assertEnum,
   toPaise,
 } = require('../utils/validators');
@@ -355,8 +356,7 @@ function registerVehiclePublic(payload) {
   const vehicleType = assertEnum(payload.vehicleType, VEHICLE_TYPES, 'vehicleType');
   const ownerName = String(payload.ownerName || '').trim();
   if (!ownerName) throw new AppError(400, 'Owner name is required', 'INVALID_OWNER_NAME');
-  const ownerPhone = payload.ownerPhone ? String(payload.ownerPhone).trim() : null;
-  if (!ownerPhone) throw new AppError(400, 'Owner phone number is required', 'INVALID_OWNER_PHONE');
+  const ownerPhone = validatePhoneNumber(payload.ownerPhone);
   const vehicleModel = payload.vehicleModel ? String(payload.vehicleModel).trim() : null;
   const stateCode = payload.stateCode
     ? String(payload.stateCode).trim().toUpperCase().slice(0, 4)
@@ -412,6 +412,13 @@ function approvePendingVehicle(id, actor) {
   const db = getDb();
   const existing = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(id);
   if (!existing) throw new AppError(404, 'Vehicle not found', 'VEHICLE_NOT_FOUND');
+  if (existing.status !== 'INACTIVE') {
+    throw new AppError(
+      409,
+      `Vehicle ${existing.registration_number} is already ${existing.status} and not pending approval`,
+      'ALREADY_PROCESSED'
+    );
+  }
 
   const nextFastagStatus = existing.fastag_id ? 'ACTIVE' : 'UNLINKED';
   db.prepare(`

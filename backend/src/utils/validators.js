@@ -88,12 +88,38 @@ function validateEmail(email) {
   return email.trim().toLowerCase();
 }
 
-function validateDateRange(startDate, endDate) {
-  if (startDate && !/^\d{4}-\d{2}-\d{2}/.test(startDate)) {
-    throw new AppError(400, 'Invalid startDate format (expected YYYY-MM-DD)', 'INVALID_DATE');
+function isValidCalendarDate(dateStr) {
+  if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return false;
   }
-  if (endDate && !/^\d{4}-\d{2}-\d{2}/.test(endDate)) {
-    throw new AppError(400, 'Invalid endDate format (expected YYYY-MM-DD)', 'INVALID_DATE');
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return (
+    dt.getUTCFullYear() === y &&
+    dt.getUTCMonth() + 1 === m &&
+    dt.getUTCDate() === d
+  );
+}
+
+function validatePhoneNumber(phone) {
+  const clean = String(phone || '').trim();
+  const digits = clean.replace(/\D/g, '');
+  if (!clean || !/^[0-9+\-\s()]{10,18}$/.test(clean) || digits.length < 10 || digits.length > 15) {
+    throw new AppError(
+      400,
+      'Valid owner phone number (10 to 15 digits) is required',
+      'INVALID_OWNER_PHONE'
+    );
+  }
+  return clean;
+}
+
+function validateDateRange(startDate, endDate) {
+  if (startDate && !isValidCalendarDate(startDate)) {
+    throw new AppError(400, 'Invalid startDate format (expected valid YYYY-MM-DD)', 'INVALID_DATE');
+  }
+  if (endDate && !isValidCalendarDate(endDate)) {
+    throw new AppError(400, 'Invalid endDate format (expected valid YYYY-MM-DD)', 'INVALID_DATE');
   }
   if (startDate && endDate && startDate > endDate) {
     throw new AppError(400, 'startDate cannot be after endDate', 'INVALID_DATE_RANGE');
@@ -116,5 +142,7 @@ module.exports = {
   formatInr,
   assertEnum,
   validateEmail,
+  isValidCalendarDate,
+  validatePhoneNumber,
   validateDateRange,
 };

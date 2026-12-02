@@ -18,8 +18,22 @@ const { getActiveRate } = require('./rateService');
 const { requestPayment } = require('./paymentGatewayService');
 const { broadcastEvent } = require('../utils/websocket');
 
+let getTollNowMs = () => Date.now();
+
+function setTollClock(fn) {
+  getTollNowMs = typeof fn === 'function' ? fn : () => Date.now();
+}
+
+function resetTollClock() {
+  getTollNowMs = () => Date.now();
+}
+
+function currentUtcSqlTimestamp() {
+  return new Date(getTollNowMs()).toISOString().replace('T', ' ').slice(0, 19);
+}
+
 function generateUid(prefix) {
-  const stamp = new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
+  const stamp = new Date(getTollNowMs()).toISOString().replace(/[-:TZ.]/g, '').slice(0, 14);
   const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
   return `${prefix}-${stamp}-${rand}`;
 }
@@ -41,6 +55,7 @@ function getDuplicateWindowMinutes(db) {
 }
 
 function checkRecentDuplicate(db, registrationNumber, isSimulated, windowMinutes) {
+  const nowSql = currentUtcSqlTimestamp();
   return db
     .prepare(`
       SELECT t.*, l.lane_number
@@ -49,11 +64,11 @@ function checkRecentDuplicate(db, registrationNumber, isSimulated, windowMinutes
       WHERE t.registration_number = ?
         AND t.payment_status = 'SUCCESS'
         AND t.is_simulated = ?
-        AND datetime(t.created_at) >= datetime('now', ?)
+        AND datetime(t.created_at) >= datetime(?, ?)
       ORDER BY t.created_at DESC, t.id DESC
       LIMIT 1
     `)
-    .get(registrationNumber, isSimulated ? 1 : 0, `-${windowMinutes} minutes`);
+    .get(registrationNumber, isSimulated ? 1 : 0, nowSql, `-${windowMinutes} minutes`);
 }
 
 function calculateTollPreview({ laneId, registrationNumber, vehicleType, journeyType = 'SINGLE', paymentMode = 'FASTAG' }, actor = null) {
@@ -498,15 +513,16 @@ function processToll(payload, actor) {
       }
     }
 
+    const createdAtSql = currentUtcSqlTimestamp();
     const info = txDb
       .prepare(`
         INSERT INTO toll_transactions (
           transaction_uid, receipt_number, lane_id, vehicle_id, rate_id, operator_id,
           registration_number, vehicle_type, journey_type, base_amount_paise, discount_paise,
           final_amount_paise, cash_collected_paise, change_due_paise, payment_mode, payment_reference,
-          payment_status, idempotency_key, is_simulated, notes
+          payment_status, idempotency_key, is_simulated, notes, created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SUCCESS', ?, ?, ?, ?)
       `)
       .run(
         transactionUid,
@@ -527,7 +543,8 @@ function processToll(payload, actor) {
         paymentReference,
         idempotencyKey,
         isSimulated ? 1 : 0,
-        payload.notes ? String(payload.notes).trim() : null
+        payload.notes ? String(payload.notes).trim() : null,
+        createdAtSql
       );
 
     return info.lastInsertRowid;
@@ -723,4 +740,6 @@ module.exports = {
   getTransactionDetails,
   listTransactions,
   refundTransaction,
+  setTollClock,
+  resetTollClock,
 };

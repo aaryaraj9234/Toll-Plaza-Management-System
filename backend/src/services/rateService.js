@@ -1,6 +1,6 @@
 const { getDb, withTransaction } = require('../db/database');
 const { AppError } = require('../utils/errors');
-const { VEHICLE_TYPES, JOURNEY_TYPES, assertEnum, toPaise } = require('../utils/validators');
+const { VEHICLE_TYPES, JOURNEY_TYPES, assertEnum, toPaise, isValidCalendarDate } = require('../utils/validators');
 const { getTodayIstDate } = require('../utils/dateTime');
 const { recordAudit } = require('../utils/audit');
 
@@ -84,8 +84,8 @@ function createRate(payload, actor) {
   const effectiveDate = payload.effectiveDate || getTodayIstDate();
   const notes = payload.notes ? String(payload.notes).trim() : null;
 
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
-    throw new AppError(400, 'Effective date must be in YYYY-MM-DD format', 'INVALID_EFFECTIVE_DATE');
+  if (!isValidCalendarDate(effectiveDate)) {
+    throw new AppError(400, 'Effective date must be a valid calendar date (YYYY-MM-DD)', 'INVALID_EFFECTIVE_DATE');
   }
 
   const db = getDb();
@@ -140,6 +140,9 @@ function updateRate(id, payload, actor) {
     throw new AppError(400, 'Toll rate amount must be greater than zero', 'INVALID_AMOUNT');
   }
   const newEffectiveDate = payload.effectiveDate || existing.effective_date;
+  if (!isValidCalendarDate(newEffectiveDate)) {
+    throw new AppError(400, 'Effective date must be a valid calendar date (YYYY-MM-DD)', 'INVALID_EFFECTIVE_DATE');
+  }
   const newNotes = payload.notes !== undefined ? (payload.notes ? String(payload.notes).trim() : null) : existing.notes;
   const isActive = payload.isActive !== undefined ? (payload.isActive ? 1 : 0) : existing.is_active;
 

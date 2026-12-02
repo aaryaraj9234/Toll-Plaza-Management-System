@@ -56,7 +56,7 @@ export default function LiveSimulationPage() {
         <div>
           <h2 className="text-xl font-bold">Live Vehicle & Plaza Simulation</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Interactive college demo mode — simulated vehicles, FASTag deductions, and barrier openings are isolated from operational data
+            Interactive simulation mode — simulated vehicles, FASTag deductions, and barrier openings are isolated from operational records
           </p>
         </div>
         <StatusBadge
@@ -112,11 +112,11 @@ export default function LiveSimulationPage() {
             Trigger Single Arrival
           </button>
           <button
-            onClick={() => {
-              callAction('reset');
+            onClick={async () => {
+              await callAction('reset');
               showToast('Simulated records cleared (operational records untouched)', 'info');
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-red-300 dark:border-red-800 text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 text-sm font-semibold ml-auto"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-sm font-semibold ml-auto"
           >
             <RotateCcw className="h-4 w-4" />
             Reset Simulated Data
@@ -126,13 +126,13 @@ export default function LiveSimulationPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
           <div>
             <label className="font-semibold text-slate-600 dark:text-slate-300">
-              Arrival Interval: {(intervalMs / 1000).toFixed(1)}s
+              Arrival Interval: {intervalMs} ms ({(intervalMs / 1000).toFixed(1)}s)
             </label>
             <input
               type="range"
-              min="1000"
-              max="8000"
-              step="500"
+              min="800"
+              max="15000"
+              step="200"
               value={intervalMs}
               onChange={(e) => setIntervalMs(Number(e.target.value))}
               className="w-full mt-1"

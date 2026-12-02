@@ -6,6 +6,16 @@ const { AppError } = require('../utils/errors');
 const { validatePasswordStrength } = require('../utils/validators');
 const { recordAudit } = require('../utils/audit');
 
+let getNowMs = () => Date.now();
+
+function setAuthClock(fn) {
+  getNowMs = typeof fn === 'function' ? fn : () => Date.now();
+}
+
+function resetAuthClock() {
+  getNowMs = () => Date.now();
+}
+
 function getDefaultPlazaCode() {
   try {
     const row = getDb()
@@ -60,9 +70,10 @@ function login(username, password) {
   }
 
   if (user.locked_until) {
+    const nowMs = getNowMs();
     const lockUntil = new Date(user.locked_until);
-    if (lockUntil > new Date()) {
-      const remainingMin = Math.ceil((lockUntil.getTime() - Date.now()) / 60000);
+    if (lockUntil.getTime() > nowMs) {
+      const remainingMin = Math.ceil((lockUntil.getTime() - nowMs) / 60000);
       throw new AppError(
         423,
         `Account is temporarily locked due to multiple failed attempts. Try again in ${remainingMin} minute(s).`,
@@ -82,7 +93,7 @@ function login(username, password) {
   if (!valid) {
     const nextAttempts = (user.failed_attempts || 0) + 1;
     if (nextAttempts >= config.maxFailedLoginAttempts) {
-      const lockedUntil = new Date(Date.now() + config.accountLockMinutes * 60 * 1000).toISOString();
+      const lockedUntil = new Date(getNowMs() + config.accountLockMinutes * 60 * 1000).toISOString();
       db.prepare("UPDATE users SET failed_attempts = ?, status = 'LOCKED', locked_until = ?, updated_at = datetime('now') WHERE id = ?")
         .run(nextAttempts, lockedUntil, user.id);
 
@@ -179,4 +190,6 @@ module.exports = {
   login,
   getProfile,
   changePassword,
+  setAuthClock,
+  resetAuthClock,
 };

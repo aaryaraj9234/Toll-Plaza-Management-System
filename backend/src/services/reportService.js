@@ -449,8 +449,10 @@ function exportTransactionsCsv(filters = {}, actor = null) {
   ].join(',');
 
   const escapeCsv = (val) => {
-    const s = String(val ?? '');
-    if (s.includes(',') || s.includes('"') || s.includes('\n')) {
+    const raw = String(val ?? '');
+    // Prevent CSV/spreadsheet formula injection (=, +, -, @, tab, CR)
+    const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
       return `"${s.replace(/"/g, '""')}"`;
     }
     return s;

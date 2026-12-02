@@ -1,6 +1,6 @@
 # Development Status — Toll Plaza Management System (SRS v2.0 & SPMP v1.0)
 
-**Last Updated:** 2026-12-01  
+**Last Updated:** 2026-12-02  
 **Author:** Aarya Raj (Techno Main Salt Lake)
 
 ## 1. Completed Modules
@@ -20,10 +20,11 @@
 - [x] Append-Only Trigger-Protected `audit_logs`, Rotating Logs (`LOG_DIR`), & `VACUUM INTO` Database Backups (`GET /api/system/backup` and `scripts/backup-db.ps1`)
 
 ## 2. Build & Verification Status
-- Backend Automated Tests (`npm.cmd --prefix backend test`): **19/19 PASSED** (3 suites: Unit 5/5, Integration/Acceptance 8/8, RBAC/Security/Gateway/WebSocket/Exempt/SPA 6/6)
+- Backend Automated Tests (`npm.cmd --prefix backend test`): **54/54 PASSED** (4 suites: Unit 5/5, Integration/Acceptance 8/8, Master 35 Suite `TC_01`–`TC_35` 35/35, RBAC/Security/Gateway/WebSocket/Exempt/SPA 6/6)
 - Frontend Automated Tests (`npm.cmd --prefix frontend test`): **7/7 PASSED** (2 suites: Formatters/ChangeDue 3/3, RBAC Nav Visibility 4/4)
 - Frontend Production Build (`npm.cmd run build`): **PASSED** (`dist/index.html`, CSS & JS bundles generated cleanly)
-- Express Static Production Mode (`backend/src/app.js`): Serves `frontend/dist` with React Router fallback for non-`/api` and non-`/ws` paths (verified by integration test)
+- Express Static Production Mode (`backend/src/app.js`): Serves `frontend/dist` with React Router fallback for non-`/api` and non-`/ws` paths (verified via both integration test and live server + `/ws` production smoke test)
+- Test Execution Matrix Deliverable: [TPMS_Final_Test_Execution_Report.xlsx](./TPMS_Final_Test_Execution_Report.xlsx) (`TC_01`–`TC_35`, 35/35 PASSED)
 
 ## 3. Known Limitations / Simulated Components
 - **Bank / Payment Gateway & FASTag Settlement:** Simulated locally via `paymentGatewayService.js` (`UPI`/`CARD` deterministic hooks) and SQLite `fastag_ledger`; no live NPCI/bank network API is invoked.

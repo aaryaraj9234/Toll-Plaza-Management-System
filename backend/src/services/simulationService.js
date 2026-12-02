@@ -1,5 +1,6 @@
 const { getDb, withTransaction } = require('../db/database');
 const { processToll } = require('./tollService');
+const { AppError } = require('../utils/errors');
 const { VEHICLE_TYPES } = require('../utils/validators');
 const { broadcastEvent } = require('../utils/websocket');
 
@@ -177,21 +178,22 @@ function startSimulation({ intervalMs = 2500, successProbability = 0.9 } = {}, a
 }
 
 function pauseSimulation() {
-  if (state.status === 'RUNNING') {
-    state.status = 'PAUSED';
-    broadcastEvent('SIMULATION_STATUS', { status: state.status });
+  if (state.status !== 'RUNNING') {
+    throw new AppError(409, `Cannot pause simulation while state is ${state.status}`, 'INVALID_SIMULATION_STATE');
   }
+  state.status = 'PAUSED';
+  broadcastEvent('SIMULATION_STATUS', { status: state.status });
   return getSimulationStats();
 }
 
 function resumeSimulation(actor) {
-  if (state.status === 'PAUSED') {
-    return startSimulation(
-      { intervalMs: state.intervalMs, successProbability: state.successProbability },
-      actor
-    );
+  if (state.status !== 'PAUSED') {
+    throw new AppError(409, `Cannot resume simulation while state is ${state.status}`, 'INVALID_SIMULATION_STATE');
   }
-  return getSimulationStats();
+  return startSimulation(
+    { intervalMs: state.intervalMs, successProbability: state.successProbability },
+    actor
+  );
 }
 
 function stopSimulationTimerOnly() {

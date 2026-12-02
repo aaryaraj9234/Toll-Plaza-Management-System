@@ -6,7 +6,7 @@ const { getDb, createBackupFile } = require('../db/database');
 const { authenticate, authorize } = require('../middleware/auth');
 const { AppError } = require('../utils/errors');
 const { recordAudit } = require('../utils/audit');
-const { normalizeRegNumber, validateDateRange } = require('../utils/validators');
+const { normalizeRegNumber, validateRegNumber, validateDateRange } = require('../utils/validators');
 const { istDateExpr } = require('../utils/dateTime');
 
 const router = express.Router();
@@ -26,17 +26,41 @@ router.get('/settings', (_req, res, next) => {
 router.put('/settings', authorize('ADMIN'), (req, res, next) => {
   try {
     const updates = req.body?.settings;
-    if (!updates || typeof updates !== 'object') {
+    if (!updates || typeof updates !== 'object' || Array.isArray(updates)) {
       throw new AppError(400, 'settings object is required', 'INVALID_SETTINGS');
     }
+
+    const validatedEntries = [];
+    for (const [k, rawVal] of Object.entries(updates)) {
+      const key = String(k).trim().toUpperCase();
+      const val = String(rawVal ?? '').trim();
+      if (!key) {
+        throw new AppError(400, 'Setting key cannot be empty', 'INVALID_SETTINGS');
+      }
+      if (key === 'DUPLICATE_WINDOW_MINUTES') {
+        const mins = Number(val);
+        if (!Number.isFinite(mins) || mins < 1 || mins > 1440) {
+          throw new AppError(400, 'DUPLICATE_WINDOW_MINUTES must be between 1 and 1440 minutes', 'INVALID_SETTINGS');
+        }
+      } else if (key === 'LOW_BALANCE_THRESHOLD_INR') {
+        const inr = Number(val);
+        if (!Number.isFinite(inr) || inr < 0 || inr > 100000) {
+          throw new AppError(400, 'LOW_BALANCE_THRESHOLD_INR must be a non-negative number up to 100000', 'INVALID_SETTINGS');
+        }
+      } else if (['PLAZA_NAME', 'PLAZA_CODE', 'PLAZA_LOCATION'].includes(key) && !val) {
+        throw new AppError(400, `${key} cannot be empty`, 'INVALID_SETTINGS');
+      }
+      validatedEntries.push([key, val]);
+    }
+
     const db = getDb();
     const stmt = db.prepare(`
       INSERT INTO system_settings (setting_key, setting_value, updated_at)
       VALUES (?, ?, datetime('now'))
       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = datetime('now')
     `);
-    for (const [k, v] of Object.entries(updates)) {
-      stmt.run(String(k).trim().toUpperCase(), String(v ?? '').trim());
+    for (const [key, val] of validatedEntries) {
+      stmt.run(key, val);
     }
 
     recordAudit({
@@ -121,39 +145,61 @@ router.get('/backup', authorize('ADMIN'), (_req, res, next) => {
 });
 
 // Honest ANPR simulation / filename-hint + explicit manual fallback (no fake OCR claims)
-router.post('/anpr/analyze', authorize('ADMIN', 'TOLL_OPERATOR'), (req, res) => {
-  const filename = String(req.body?.filename || '').toUpperCase();
-  const match = filename.match(/([A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4})/);
-  if (match) {
-    const candidate = normalizeRegNumber(match[1]);
-    const db = getDb();
-    const vehicle = db.prepare('SELECT * FROM vehicles WHERE registration_number = ?').get(candidate) || null;
+router.post('/anpr/analyze', authorize('ADMIN', 'TOLL_OPERATOR'), (req, res, next) => {
+  try {
+    if (req.body?.registrationNumber !== undefined && String(req.body.registrationNumber).trim() !== '') {
+      const normalized = validateRegNumber(String(req.body.registrationNumber));
+      const db = getDb();
+      const vehicle = db.prepare('SELECT * FROM vehicles WHERE registration_number = ?').get(normalized) || null;
+      return res.json({
+        success: true,
+        data: {
+          detected: true,
+          source: 'MANUAL_ENTRY_VALIDATED',
+          registrationNumber: normalized,
+          confidence: 1,
+          manualVerificationRequired: true,
+          vehicle,
+          note: 'Manual registration plate validated against Indian plate format.',
+        },
+      });
+    }
+
+    const filename = String(req.body?.filename || '').toUpperCase();
+    const match = filename.match(/([0-9]{2}BH[0-9]{4}[A-Z]{1,2}|[A-Z]{2}[0-9]{1,2}[A-Z]{1,3}[0-9]{1,4})/);
+    if (match) {
+      const candidate = normalizeRegNumber(match[1]);
+      const db = getDb();
+      const vehicle = db.prepare('SELECT * FROM vehicles WHERE registration_number = ?').get(candidate) || null;
+      return res.json({
+        success: true,
+        data: {
+          detected: true,
+          source: 'FILENAME_PATTERN_DEMO',
+          registrationNumber: candidate,
+          confidence: 0.92,
+          manualVerificationRequired: true,
+          vehicle,
+          note: 'Prototype ANPR mode: extracted plate from sample filename metadata. Please verify manually before billing.',
+        },
+      });
+    }
+
     return res.json({
       success: true,
       data: {
-        detected: true,
-        source: 'FILENAME_PATTERN_DEMO',
-        registrationNumber: candidate,
-        confidence: 0.92,
+        detected: false,
+        source: 'MANUAL_FALLBACK',
+        registrationNumber: '',
+        confidence: 0,
         manualVerificationRequired: true,
-        vehicle,
-        note: 'Prototype ANPR mode: extracted plate from sample filename metadata. Please verify manually before billing.',
+        vehicle: null,
+        note: 'Local prototype mode does not bundle native ANPR hardware/OCR models. Please enter or correct the registration number manually.',
       },
     });
+  } catch (err) {
+    return next(err);
   }
-
-  return res.json({
-    success: true,
-    data: {
-      detected: false,
-      source: 'MANUAL_FALLBACK',
-      registrationNumber: '',
-      confidence: 0,
-      manualVerificationRequired: true,
-      vehicle: null,
-      note: 'Local prototype mode does not bundle native ANPR hardware/OCR models. Please enter or correct the registration number manually.',
-    },
-  });
 });
 
 module.exports = router;
