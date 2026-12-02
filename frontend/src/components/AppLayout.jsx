@@ -29,7 +29,7 @@ import { useTheme } from '../context/ThemeContext';
 import { useWebSocket } from '../context/WebSocketContext';
 import { ROLE_LABELS } from '../constants/enums';
 import { getVisibleNavItems } from '../constants/navigation';
-import api from '../services/api';
+import api, { IS_STATIC_MODE } from '../services/api';
 
 const ICON_MAP = {
   dashboard: LayoutDashboard,
@@ -181,7 +181,7 @@ export default function AppLayout() {
             <div className="min-w-0">
               <h1 className="text-lg font-bold text-slate-900 dark:text-white truncate">{currentTitle}</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 hidden sm:block truncate">
-                Toll Plaza Management System • {import.meta.env.VITE_STATIC_DEMO === 'true' ? 'GitHub Pages Interactive Edition' : 'Web Edition'}
+                Toll Plaza Management System • {IS_STATIC_MODE ? 'GitHub Pages Interactive Edition' : 'Web Edition'}
               </p>
             </div>
           </div>

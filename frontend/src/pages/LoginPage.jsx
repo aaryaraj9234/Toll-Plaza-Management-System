@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ShieldCheck, Lock, User, ArrowRight, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { resetStaticDemoState } from '../services/staticDemoServer';
+import { IS_STATIC_MODE } from '../services/api';
+import { resetLocalDemoData } from '../services/localBackend';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -56,17 +57,17 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {(import.meta.env.DEV || import.meta.env.VITE_STATIC_DEMO === 'true') && (
+          {(import.meta.env.DEV || IS_STATIC_MODE) && (
             <div className="mt-8 pt-6 border-t border-slate-700/70">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Demo Accounts (Click to Auto-Fill)
                 </p>
-                {import.meta.env.VITE_STATIC_DEMO === 'true' && (
+                {IS_STATIC_MODE && (
                   <button
                     type="button"
                     onClick={() => {
-                      resetStaticDemoState();
+                      resetLocalDemoData();
                       showToast('GitHub Pages demo data reset to defaults', 'info');
                     }}
                     className="text-[11px] text-blue-300 hover:text-blue-200 underline"

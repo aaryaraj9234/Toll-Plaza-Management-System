@@ -1,4 +1,4 @@
-name: Deploy TPMS Web App to GitHub Pages
+name: Deploy TPMS Static App to GitHub Pages
 
 on:
   push:
@@ -35,9 +35,9 @@ jobs:
       - name: Run frontend unit tests
         run: npm --prefix frontend test
 
-      - name: Build static GitHub Pages bundle
+      - name: Build static GitHub Pages production bundle
         env:
-          VITE_STATIC_DEMO: 'true'
+          VITE_STATIC_MODE: 'true'
           VITE_BASE_PATH: '/Toll-Plaza-Management-System/'
         run: npm run build:gh-pages
 

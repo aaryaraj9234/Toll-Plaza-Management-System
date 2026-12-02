@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
-import { getAuthToken } from '../services/api';
-import { subscribeStaticDemoEvents } from '../services/staticDemoServer';
+import { IS_STATIC_MODE, getAuthToken } from '../services/api';
+import { subscribeLocalEvents } from '../services/localBackend';
 
 const WebSocketContext = createContext(null);
 
@@ -20,9 +20,9 @@ export function WebSocketProvider({ children }) {
       return;
     }
 
-    if (import.meta.env.VITE_STATIC_DEMO === 'true') {
+    if (IS_STATIC_MODE) {
       setConnected(true);
-      const unsubscribe = subscribeStaticDemoEvents((data) => {
+      const unsubscribe = subscribeLocalEvents((data) => {
         setLastEvent(data);
         if (data.type === 'ALERT_CREATED' && data.payload && !data.payload.is_simulated) {
           const sev = data.payload.severity === 'CRITICAL' ? 'error' : 'warning';

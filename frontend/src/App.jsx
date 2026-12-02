@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { BrowserRouter, HashRouter, Navigate, Route, Routes } from 'react-router-dom';
-import api from './services/api';
+import api, { IS_STATIC_MODE } from './services/api';
 import { ThemeProvider } from './context/ThemeContext';
 import { ToastProvider } from './context/ToastContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -121,7 +121,7 @@ function ProtectedRoute({ children, roles = null }) {
 }
 
 export default function App() {
-  const Router = import.meta.env.VITE_STATIC_DEMO === 'true' ? HashRouter : BrowserRouter;
+  const Router = IS_STATIC_MODE ? HashRouter : BrowserRouter;
   return (
     <ThemeProvider>
       <ToastProvider>

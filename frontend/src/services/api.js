@@ -1,17 +1,21 @@
 import axios from 'axios';
-import { handleStaticDemoRequest } from './staticDemoServer';
+import { handleLocalBackendRequest } from './localBackend';
 
-const isStaticDemo = import.meta.env.VITE_STATIC_DEMO === 'true';
+export const IS_STATIC_MODE =
+  import.meta.env.VITE_STATIC_MODE === 'true' ||
+  import.meta.env.VITE_STATIC_DEMO === 'true' ||
+  (import.meta.env.PROD && typeof window !== 'undefined' && window.location.hostname.endsWith('github.io'));
+
 const baseURL = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
   baseURL,
   timeout: 15000,
-  ...(isStaticDemo
+  ...(IS_STATIC_MODE
     ? {
         adapter: async (config) => {
           try {
-            return await handleStaticDemoRequest(config);
+            return await handleLocalBackendRequest(config);
           } catch (err) {
             const wrapped = new Error(err.message);
             wrapped.config = config;

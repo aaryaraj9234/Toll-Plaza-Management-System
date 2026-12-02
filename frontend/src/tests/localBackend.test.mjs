@@ -1,9 +1,9 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleStaticDemoRequest, resetStaticDemoState } from '../services/staticDemoServer.js';
+import { handleLocalBackendRequest, resetLocalDemoData, subscribeLocalEvents } from '../services/localBackend.js';
 
 function req(method, url, data = undefined, token = null) {
-  return handleStaticDemoRequest({
+  return handleLocalBackendRequest({
     method,
     url,
     data,
@@ -11,9 +11,9 @@ function req(method, url, data = undefined, token = null) {
   });
 }
 
-describe('Frontend Unit Tests: GitHub Pages Static Demo Engine', () => {
+describe('Frontend Unit Tests: GitHub Pages Local Backend Engine', () => {
   beforeEach(() => {
-    resetStaticDemoState();
+    resetLocalDemoData();
   });
 
   it('authenticates demo roles, enforces RBAC, and supports public vehicle self-registration', async () => {
@@ -89,5 +89,31 @@ describe('Frontend Unit Tests: GitHub Pages Static Demo Engine', () => {
 
     const afterReset = await req('GET', '/vehicles/lookup?regNumber=WB02AB1234', undefined, opToken);
     assert.equal(afterReset.data.data.fastag_balance_paise, initialBal - 9500);
+  });
+
+  it('emits real-time static events and restores demo defaults via POST /system/reset-demo', async () => {
+    const adminLogin = await req('POST', '/auth/login', { username: 'admin', password: 'Admin@12345' });
+    const adminToken = adminLogin.data.data.token;
+
+    const events = [];
+    const unsub = subscribeLocalEvents((ev) => events.push(ev));
+    try {
+      await req('POST', '/vehicles/1/recharge', { amountInr: 100 }, adminToken);
+      const updated = await req('GET', '/vehicles/lookup?regNumber=WB02AB1234', undefined, adminToken);
+      assert.equal(updated.data.data.fastag_balance_paise, 135000);
+
+      await req('PUT', '/lanes/1', { status: 'CLOSED' }, adminToken);
+      assert.ok(events.some((e) => e.type === 'ALERT_CREATED'));
+      assert.ok(events.some((e) => e.type === 'LANE_UPDATED'));
+
+      const resetRes = await req('POST', '/system/reset-demo', {}, adminToken);
+      assert.equal(resetRes.status, 200);
+      assert.ok(events.some((e) => e.type === 'SIMULATION_RESET'));
+
+      const restored = await req('GET', '/vehicles/lookup?regNumber=WB02AB1234', undefined, adminToken);
+      assert.equal(restored.data.data.fastag_balance_paise, 125000);
+    } finally {
+      unsub();
+    }
   });
 });

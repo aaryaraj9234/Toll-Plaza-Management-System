@@ -79,13 +79,14 @@ npm.cmd start
 Open `http://127.0.0.1:5000` in any modern browser. Express serves `frontend/dist` with React Router `index.html` fallback alongside `/api/*` and `/ws`.
 
 ### 4. Deploying Directly on GitHub Pages (Zero External Server Needed)
-A pre-configured workflow ([deploy-pages.yml](.github/workflows/deploy-pages.yml)) builds the frontend in interactive static demo mode (`VITE_STATIC_DEMO=true`, `HashRouter`, and `localStorage`-persisted demo engine) and deploys `frontend/dist` to:
+A pre-configured workflow ([deploy.yml](.github/workflows/deploy.yml)) builds the frontend in interactive static mode (`VITE_STATIC_MODE=true`, `HashRouter`, `BroadcastChannel`, and `localStorage`-backed [localBackend.js](frontend/src/services/localBackend.js)) and deploys `frontend/dist` to:
 `https://aaryaraj9234.github.io/Toll-Plaza-Management-System/`
 
 To build the static GitHub Pages bundle locally:
 ```powershell
-npm.cmd run build:gh-pages
+npm.cmd run build
 ```
+*(Production `vite build` defaults to `VITE_STATIC_MODE=true` and `base: '/Toll-Plaza-Management-System/'`. Pass `VITE_STATIC_MODE=false VITE_BASE_PATH=/` if building specifically for the local Express server.)*
 On GitHub, open **Settings -> Pages -> Build and deployment -> Source** and select **GitHub Actions** once; every push to `main` automatically deploys the updated site.
 
 ---

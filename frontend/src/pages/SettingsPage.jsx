@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Save, KeyRound } from 'lucide-react';
-import api from '../services/api';
+import { Download, Save, KeyRound, RotateCcw } from 'lucide-react';
+import api, { IS_STATIC_MODE } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
@@ -49,10 +49,30 @@ export default function SettingsPage() {
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const a = document.createElement('a');
       a.href = url;
-      a.download = `toll-plaza-backup-${new Date().toISOString().slice(0, 10)}.db`;
+      a.download = IS_STATIC_MODE
+        ? `toll-plaza-demo-backup-${new Date().toISOString().slice(0, 10)}.json`
+        : `toll-plaza-backup-${new Date().toISOString().slice(0, 10)}.db`;
       a.click();
       window.URL.revokeObjectURL(url);
-      showToast('SQLite database backup downloaded', 'success');
+      showToast(IS_STATIC_MODE ? 'Demo data JSON snapshot downloaded' : 'SQLite database backup downloaded', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  };
+
+  const handleResetDemo = async () => {
+    if (!window.confirm('Reset all GitHub Pages demo vehicles, transactions, alerts, and audit logs to initial seeded defaults?')) {
+      return;
+    }
+    try {
+      await api.post('/system/reset-demo');
+      const res = await api.get('/system/settings');
+      const obj = {};
+      for (const row of res.data.data) {
+        obj[row.setting_key] = row.setting_value;
+      }
+      setSettings(obj);
+      showToast('Demo data restored to initial defaults', 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -91,8 +111,18 @@ export default function SettingsPage() {
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 <Download className="h-4 w-4" />
-                Backup SQLite DB (.db)
+                {IS_STATIC_MODE ? 'Export Demo Data (.json)' : 'Backup SQLite DB (.db)'}
               </button>
+              {IS_STATIC_MODE && (
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-800 text-rose-600 dark:text-rose-400 text-sm font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  Reset Demo Data
+                </button>
+              )}
             </div>
           )}
         </form>

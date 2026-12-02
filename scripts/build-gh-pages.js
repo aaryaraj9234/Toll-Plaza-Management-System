@@ -14,7 +14,7 @@ execSync(`${npmCmd} --prefix frontend run build`, {
   stdio: 'inherit',
   env: {
     ...process.env,
-    VITE_STATIC_DEMO: 'true',
+    VITE_STATIC_MODE: 'true',
     VITE_BASE_PATH: basePath,
   },
 });

@@ -2,9 +2,15 @@ import { isValidIndianReg, normalizeRegInput } from '../utils/formatters.js';
 
 const STORAGE_KEY = 'tpms_ghpages_demo_v1';
 const EVENT_NAME = 'tpms-static-ws';
+const CHANNEL_NAME = 'tpms-static-events';
 
 const memoryStorage = new Map();
 const eventBus = new EventTarget();
+const broadcastChannel =
+  typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+if (broadcastChannel && typeof broadcastChannel.unref === 'function') {
+  broadcastChannel.unref();
+}
 
 function readStorage(key) {
   try {
@@ -308,14 +314,33 @@ function saveState(state) {
 }
 
 function emitWsEvent(type, payload) {
-  eventBus.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: { type, payload } }));
+  const detail = { type, payload };
+  eventBus.dispatchEvent(new CustomEvent(EVENT_NAME, { detail }));
+  if (broadcastChannel) {
+    try {
+      broadcastChannel.postMessage(detail);
+    } catch {
+      // ignore closed channel
+    }
+  }
 }
 
-export function subscribeStaticDemoEvents(callback) {
-  const handler = (e) => callback(e.detail);
-  eventBus.addEventListener(EVENT_NAME, handler);
-  return () => eventBus.removeEventListener(EVENT_NAME, handler);
+export function subscribeLocalEvents(callback) {
+  const localHandler = (e) => callback(e.detail);
+  eventBus.addEventListener(EVENT_NAME, localHandler);
+  const channelHandler = (e) => callback(e.data);
+  if (broadcastChannel) {
+    broadcastChannel.addEventListener('message', channelHandler);
+  }
+  return () => {
+    eventBus.removeEventListener(EVENT_NAME, localHandler);
+    if (broadcastChannel) {
+      broadcastChannel.removeEventListener('message', channelHandler);
+    }
+  };
 }
+
+export const subscribeStaticDemoEvents = subscribeLocalEvents;
 
 let simTimerId = null;
 
@@ -821,14 +846,17 @@ function buildReportsData(state, query, user) {
   };
 }
 
-export function resetStaticDemoState() {
+export function resetLocalDemoData() {
   stopSimTimer();
   const fresh = createSeedState();
   saveState(fresh);
+  emitWsEvent('SIMULATION_RESET', {});
   return fresh;
 }
 
-export async function handleStaticDemoRequest(config) {
+export const resetStaticDemoState = resetLocalDemoData;
+
+export async function handleLocalBackendRequest(config) {
   const urlObj = new URL(config.url, 'http://static-demo.local');
   const rawPath = urlObj.pathname.replace(/^\/api/, '');
   const path = rawPath.startsWith('/') ? rawPath : `/${rawPath}`;
@@ -1685,5 +1713,13 @@ export async function handleStaticDemoRequest(config) {
     return { data, status: 200, statusText: 'OK', headers: {}, config };
   }
 
+  if (method === 'POST' && path === '/system/reset-demo') {
+    requireAuth(state, headers, ['ADMIN']);
+    resetLocalDemoData();
+    return ok({ message: 'Demo database reset to initial defaults' });
+  }
+
   throw createError(404, 'NOT_FOUND', `Static demo route not found: ${method} ${path}`);
 }
+
+export const handleStaticDemoRequest = handleLocalBackendRequest;
